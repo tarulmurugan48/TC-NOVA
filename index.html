@@ -37,4 +37,23 @@ function like(b){const s=b.querySelector('span');const liked=b.classList.toggle(
 document.querySelectorAll('.menu button[data-view]').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.menu button').forEach(x=>x.classList.remove('active'));b.classList.add('active');const v=b.dataset.view;if(v!=='Home Feed')notify(v+' section preview — full feature is in the next phase');else notify('Home Feed')}));
 function mobileView(b,v){document.querySelectorAll('.mobile-nav button').forEach(x=>x.classList.remove('active'));b.classList.add('active');if(v!=='Home Feed')notify(v+' preview')}
 document.getElementById('search').addEventListener('keydown',e=>{if(e.key==='Enter')notify('Search preview: '+e.target.value)});
+
+const tcHome=document.querySelector('.center').innerHTML;
+function tcShowSection(name){
+ const center=document.querySelector('.center');
+ if(name==='Home Feed'){center.innerHTML=tcHome;}
+ else{
+  center.replaceChildren();
+  const hero=document.createElement('section');hero.className='panel welcome';
+  const h=document.createElement('h1');h.textContent=name;hero.append(h);
+  const p=document.createElement('p');p.textContent='Your TC NOVA '+name.toLowerCase()+' space.';hero.append(p);center.append(hero);
+  const panel=document.createElement('section');panel.className='panel post';
+  const title=document.createElement('h3');title.textContent=name+' preview';panel.append(title);
+  const note=document.createElement('p');note.textContent='This section is included in the TC NOVA demo. Secure sign-in, saved data and live services will be connected in the next development phase.';panel.append(note);
+  const back=document.createElement('button');back.className='btn primary';back.textContent='Back to Home Feed';back.onclick=()=>tcShowSection('Home Feed');panel.append(back);center.append(panel);
+ }
+ document.querySelectorAll('.menu button[data-view]').forEach(x=>x.classList.toggle('active',x.dataset.view===name));
+ document.querySelectorAll('.mobile-nav button').forEach(x=>x.classList.toggle('active',x.textContent.trim().toLowerCase().includes(name.toLowerCase().split(' ')[0])));
+}
+document.querySelectorAll('.menu button[data-view]').forEach(x=>x.addEventListener('click',()=>tcShowSection(x.dataset.view)));
 </script></body></html>
