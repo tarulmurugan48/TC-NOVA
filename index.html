@@ -287,6 +287,7 @@ function tcFocusSharedPost(){
  if(!postId)return;const target=document.getElementById('tc-post-'+postId);if(!target)return;
  target.scrollIntoView({behavior:'smooth',block:'center'});target.style.outline='3px solid var(--blue)';target.style.outlineOffset='3px';setTimeout(()=>{target.style.outline='';target.style.outlineOffset=''},3500);
 }
+window.addEventListener('hashchange',()=>{tcFocusSharedPost()});
 async function tcSharePost(postId,body=''){
  const url=window.location.origin+window.location.pathname+'#post='+encodeURIComponent(postId);
  const text=(body||'A post on TC NOVA')+'\n\nShared from TC NOVA';
