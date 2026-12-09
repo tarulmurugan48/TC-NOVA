@@ -276,9 +276,19 @@ async function tcLoadPosts(){
   const like=document.createElement('button');like.textContent='♡ Like ';const count=document.createElement('span');count.textContent=String(post.post_likes?.[0]?.count||0);like.append(count);like.onclick=()=>tcToggleLike(post.id,like);
   const comment=document.createElement('button');comment.textContent='◯ Comments';comment.onclick=()=>tcOpenComments(post.id,el);
   const save=document.createElement('button');save.textContent=tcSavedPostIds.has(post.id)?'★ Saved':'☆ Save';save.onclick=()=>tcTogglePostSave(post.id,save);
-  actions.append(like,comment,save);el.append(head,body,actions);feed.prepend(el);
+  const share=document.createElement('button');share.textContent='↗ Share';share.onclick=()=>tcSharePost(post.id,post.body||'');
+  actions.append(like,comment,share,save);el.append(head,body,actions);feed.prepend(el);
  }
  if(!data?.length){const empty=document.createElement('div');empty.className='friends-empty';empty.textContent=tcFeedMode==='following'?'No posts from people you follow yet.':'No posts yet. Be the first to share something with your community.';feed.append(empty)}
+}
+async function tcSharePost(postId,body=''){
+ const url=window.location.origin+window.location.pathname;
+ const text=(body||'A post on TC NOVA')+'\n\nShared from TC NOVA';
+ try{
+  if(navigator.share){await navigator.share({title:'TC NOVA post',text,url});notify('Share sheet opened');return}
+  if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(text+'\n'+url);notify('Post text and website link copied');return}
+  const fallback=document.createElement('textarea');fallback.value=text+'\n'+url;fallback.style.position='fixed';fallback.style.opacity='0';document.body.append(fallback);fallback.select();const copied=document.execCommand('copy');fallback.remove();notify(copied?'Post text and website link copied':'Sharing is not supported on this device');
+ }catch(error){if(error?.name!=='AbortError')notify('Could not share this post. Please try again.')}
 }
 async function tcToggleLike(postId,button){if(!tcUser){openAuth();return}const {data:existing,error:readError}=await tcSupabase.from('post_likes').select('post_id').eq('post_id',postId).eq('user_id',tcUser.id).maybeSingle();if(readError){notify(readError.message);return}let result;if(existing){result=await tcSupabase.from('post_likes').delete().eq('post_id',postId).eq('user_id',tcUser.id);button.classList.remove('liked');button.firstChild.textContent='♡ Like '}else{result=await tcSupabase.from('post_likes').insert({post_id:postId,user_id:tcUser.id});button.classList.add('liked');button.firstChild.textContent='♥ Like '}if(result.error){notify(result.error.message);return}const {count}=await tcSupabase.from('post_likes').select('*',{count:'exact',head:true}).eq('post_id',postId);button.querySelector('span').textContent=count||0}
 async function tcOpenComments(postId,postEl){
