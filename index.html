@@ -267,7 +267,7 @@ async function tcLoadPosts(){
  tcSavedPostIds=new Set();
  if(tcUser){const saved=await tcSupabase.from('post_saves').select('post_id').eq('user_id',tcUser.id);(saved.data||[]).forEach(x=>tcSavedPostIds.add(x.post_id))}
  for(const post of (data||[]).slice().reverse()){
-  const el=document.createElement('article');el.className='panel post';el.dataset.livePost=post.id;
+  const el=document.createElement('article');el.className='panel post';el.id='tc-post-'+post.id;el.dataset.livePost=post.id;
   const head=document.createElement('div');head.className='post-head';
   const av=document.createElement('button');av.type='button';av.className='avatar';av.textContent=(post.profiles?.display_name||'M')[0].toUpperCase();av.title='Open member profile';av.style.cursor='pointer';av.onclick=()=>tcOpenMemberProfile(post.user_id);
   const meta=document.createElement('div');const who=document.createElement('button');who.type='button';who.textContent=post.profiles?.display_name||'TC NOVA Member';who.title='Open member profile';who.style.cssText='border:0;background:transparent;padding:0;font:inherit;font-weight:700;color:inherit;cursor:pointer;text-align:left';who.onclick=()=>tcOpenMemberProfile(post.user_id);const when=document.createElement('small');when.textContent=new Date(post.created_at).toLocaleString();meta.append(who,when);head.append(av,meta);
@@ -280,9 +280,15 @@ async function tcLoadPosts(){
   actions.append(like,comment,share,save);el.append(head,body,actions);feed.prepend(el);
  }
  if(!data?.length){const empty=document.createElement('div');empty.className='friends-empty';empty.textContent=tcFeedMode==='following'?'No posts from people you follow yet.':'No posts yet. Be the first to share something with your community.';feed.append(empty)}
+ tcFocusSharedPost();
+}
+function tcFocusSharedPost(){
+ let postId='';try{postId=new URLSearchParams(window.location.hash.slice(1)).get('post')||''}catch{}
+ if(!postId)return;const target=document.getElementById('tc-post-'+postId);if(!target)return;
+ target.scrollIntoView({behavior:'smooth',block:'center'});target.style.outline='3px solid var(--blue)';target.style.outlineOffset='3px';setTimeout(()=>{target.style.outline='';target.style.outlineOffset=''},3500);
 }
 async function tcSharePost(postId,body=''){
- const url=window.location.origin+window.location.pathname;
+ const url=window.location.origin+window.location.pathname+'#post='+encodeURIComponent(postId);
  const text=(body||'A post on TC NOVA')+'\n\nShared from TC NOVA';
  try{
   if(navigator.share){await navigator.share({title:'TC NOVA post',text,url});notify('Share sheet opened');return}
