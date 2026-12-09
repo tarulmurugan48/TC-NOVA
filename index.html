@@ -224,7 +224,7 @@ async function tcStartLiveRoom(roomId){
 }
 async function tcJoinLiveRoom(room,isHost){
  if(!tcUser){openAuth();return}
- await tcLiveCleanup();tcLiveRoom=room;tcLiveIsHost=isHost;
+ if(tcLiveChannel||tcLiveRoom)await tcLiveCleanup();tcLiveRoom=room;tcLiveIsHost=isHost;
  const stage=document.getElementById('tcLiveStage');if(!stage)return;
  stage.hidden=false;document.getElementById('tcLiveRoomTitle').textContent=room.title;
  document.getElementById('tcLiveHostVideo').hidden=!isHost;
