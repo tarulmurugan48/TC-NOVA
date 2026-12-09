@@ -281,7 +281,13 @@ async function tcLoadPosts(){
   const comment=document.createElement('button');comment.textContent='◯ Comments '+(tcCommentCounts[post.id]||0);comment.setAttribute('aria-label',(tcCommentCounts[post.id]||0)+' comments');comment.onclick=()=>tcOpenComments(post.id,el);
   const save=document.createElement('button');save.textContent=tcSavedPostIds.has(post.id)?'★ Saved':'☆ Save';save.onclick=()=>tcTogglePostSave(post.id,save);
   const share=document.createElement('button');share.textContent='↗ Share';share.onclick=()=>tcSharePost(post.id,post.body||'');
-  actions.append(like,comment,share,save);el.append(head,body,summary,actions,picker);feed.prepend(el);
+  actions.append(like,comment,share,save);
+  if(tcUser&&post.user_id===tcUser.id){
+   const edit=document.createElement('button');edit.type='button';edit.textContent='✎ Edit';edit.onclick=()=>{let editor=el.querySelector('[data-edit-post]');if(editor){editor.remove();return}editor=document.createElement('form');editor.dataset.editPost='true';editor.style.cssText='display:flex;flex-direction:column;gap:8px;margin-top:10px';const input=document.createElement('textarea');input.required=true;input.maxLength=10000;input.value=post.body||'';input.rows=3;input.setAttribute('aria-label','Edit post');const saveEdit=document.createElement('button');saveEdit.type='submit';saveEdit.className='btn primary';saveEdit.textContent='Save changes';editor.append(input,saveEdit);editor.onsubmit=async e=>{e.preventDefault();const value=input.value.trim();if(!value)return;saveEdit.disabled=true;const {error:updateError}=await tcSupabase.from('posts').update({body:value}).eq('id',post.id).eq('user_id',tcUser.id);saveEdit.disabled=false;if(updateError){notify('Could not update post: '+updateError.message);return}post.body=value;body.textContent=value;editor.remove();notify('Post updated')};el.append(editor);input.focus()}; 
+   const remove=document.createElement('button');remove.type='button';remove.textContent='🗑 Delete';remove.onclick=async()=>{if(!confirm('Delete this post? This cannot be undone.'))return;remove.disabled=true;const {error:deleteError}=await tcSupabase.from('posts').delete().eq('id',post.id).eq('user_id',tcUser.id);if(deleteError){remove.disabled=false;notify('Could not delete post: '+deleteError.message);return}el.remove();notify('Post deleted')};
+   actions.append(edit,remove);
+  }
+  el.append(head,body,summary,actions,picker);feed.prepend(el);
  }
  if(!data?.length){const empty=document.createElement('div');empty.className='friends-empty';empty.textContent=tcFeedMode==='following'?'No posts from people you follow yet.':'No posts yet. Be the first to share something with your community.';feed.append(empty)}
  tcFocusSharedPost();
