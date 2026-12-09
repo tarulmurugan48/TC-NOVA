@@ -135,11 +135,11 @@ document.getElementById('search').addEventListener('input',e=>{const q=e.target.
 
 tcRefresh();
 
-let tcLiveChannel=null,tcLiveRoom=null,tcLiveLocalStream=null,tcLivePeers=new Map(),tcLiveIsHost=false,tcLivePresenceTimer=null;
+let tcLiveChannel=null,tcLiveRoom=null,tcLiveLocalStream=null,tcLivePeers=new Map(),tcLivePendingIce=new Map(),tcLiveIsHost=false,tcLivePresenceTimer=null;
 const tcLiveRtcConfig={iceServers:[{urls:'stun:stun.l.google.com:19302'}]};
 function tcLiveSetStatus(message){const n=document.getElementById('tcLiveStatus');if(n)n.textContent=message}
 function tcLiveSignal(to,kind,data={}){if(!tcLiveChannel||!tcUser)return Promise.resolve();return tcLiveChannel.send({type:'broadcast',event:'signal',payload:{from:tcUser.id,to,kind,data}})}
-function tcLiveMakePeer(peerId,isHost){
+async function tcLiveFlushIce(peerId,pc){const pending=tcLivePendingIce.get(peerId)||[];tcLivePendingIce.delete(peerId);for(const candidate of pending){try{await pc.addIceCandidate(new RTCIceCandidate(candidate))}catch(e){console.warn('Queued ICE candidate:',e.message)}}}\nfunction tcLiveMakePeer(peerId,isHost){
  const pc=new RTCPeerConnection(tcLiveRtcConfig);
  if(isHost&&tcLiveLocalStream)tcLiveLocalStream.getTracks().forEach(track=>pc.addTrack(track,tcLiveLocalStream));
  if(!isHost){const remote=new MediaStream();const video=document.getElementById('tcLiveRemoteVideo');if(video)video.srcObject=remote;pc.ontrack=e=>{e.streams[0]?.getTracks().forEach(t=>remote.addTrack(t));if(video)video.play().catch(()=>{})}}
@@ -163,10 +163,10 @@ async function tcLiveHandleSignal(message){
    await tcLiveSignal(peerId,'answer',pc.localDescription.toJSON());return;
   }
   if(tcLiveIsHost&&message.kind==='answer'){
-   const pc=tcLivePeers.get(peerId);if(pc)await pc.setRemoteDescription(new RTCSessionDescription(message.data));return;
+   const pc=tcLivePeers.get(peerId);if(pc){await pc.setRemoteDescription(new RTCSessionDescription(message.data));await tcLiveFlushIce(peerId,pc)}return;
   }
   if(message.kind==='ice'){
-   const pc=tcLivePeers.get(peerId);if(pc&&pc.remoteDescription)await pc.addIceCandidate(new RTCIceCandidate(message.data));
+   const pc=tcLivePeers.get(peerId);if(pc&&pc.remoteDescription)await pc.addIceCandidate(new RTCIceCandidate(message.data));else{const queue=tcLivePendingIce.get(peerId)||[];queue.push(message.data);tcLivePendingIce.set(peerId,queue)}
   }
  }catch(e){console.warn('Live signal:',e);tcLiveSetStatus('Connection issue: '+(e.message||'please try again'))}
 }
@@ -178,7 +178,7 @@ function tcLiveUpdatePresence(){
 }
 async function tcLiveCleanup(){
  if(tcLivePresenceTimer)clearInterval(tcLivePresenceTimer);tcLivePresenceTimer=null;
- for(const pc of tcLivePeers.values())pc.close();tcLivePeers.clear();
+ for(const pc of tcLivePeers.values())pc.close();tcLivePeers.clear();tcLivePendingIce.clear();
  if(tcLiveLocalStream){tcLiveLocalStream.getTracks().forEach(t=>t.stop());tcLiveLocalStream=null}
  if(tcLiveChannel){await tcSupabase.removeChannel(tcLiveChannel);tcLiveChannel=null}
  tcLiveRoom=null;tcLiveIsHost=false;
