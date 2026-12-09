@@ -18,6 +18,8 @@
 .settings-wrap{padding:17px}.settings-section{border:1px solid var(--line);border-radius:13px;padding:15px;margin:12px 0}.settings-section h3{font-size:14px;margin:0 0 6px}.settings-section p{font-size:12px;color:#7e8ba0;margin:4px 0 12px}.settings-section input{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;margin:6px 0 10px;box-sizing:border-box;font:inherit;font-size:13px}.settings-actions{display:flex;gap:8px;flex-wrap:wrap}
 @media(max-width:1100px){.layout{grid-template-columns:220px minmax(0,1fr)}.right{display:none}.brand{min-width:190px}}
 @media(max-width:700px){.top{height:60px;padding:0 13px;gap:10px}.brand{min-width:0}.brand strong{font-size:17px}.brand small{display:none}.logo{width:39px;height:39px}.search{max-width:none;height:38px}.top-actions .round:nth-child(2){display:none}.top-actions{gap:5px}.top-actions .round{width:37px;height:37px}.top-actions .avatar{width:35px;height:35px}.layout{display:block;margin:13px auto;padding:0 12px}.side{display:none}.welcome{padding:18px}.welcome h1{font-size:21px}.stories{padding:13px}.story{min-width:78px;height:116px}.post,.composer{padding:14px}.mobile-nav{display:flex;position:fixed;bottom:0;left:0;right:0;background:white;border-top:1px solid var(--line);z-index:20;justify-content:space-around;padding:8px 4px calc(8px + env(safe-area-inset-bottom))}.mobile-nav button{border:0;background:transparent;color:#7b879a;font-size:19px;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:48px}.mobile-nav small{font-size:9px}.mobile-nav button.active{color:var(--navy)}body{padding-bottom:72px}}
+
+.live-wrap{padding:18px}.live-hero{background:linear-gradient(120deg,#102d68,#1b55a8);color:#fff;border-radius:15px;padding:19px;margin-bottom:15px}.live-hero h2{margin:0 0 6px}.live-hero p{margin:0;color:#dce9ff;font-size:13px;line-height:1.5}.live-beta{display:inline-block;background:#fff2d8;color:#86520b;border-radius:20px;padding:5px 9px;font-size:10px;font-weight:800;margin-bottom:9px}.live-create{border:1px solid var(--line);border-radius:14px;padding:14px;margin:13px 0;background:#f9fbff}.live-create input,.live-create textarea{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;margin:5px 0 10px;font:inherit}.live-create textarea{min-height:65px;resize:vertical}.live-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.live-card{border:1px solid var(--line);border-radius:14px;padding:14px;min-width:0}.live-card h3{font-size:15px;margin:7px 0}.live-card p{font-size:12px;color:#718098;overflow-wrap:anywhere}.live-state{font-size:10px;font-weight:800;color:#16835e}.live-stage{padding:15px}.live-videos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}.live-videos video{width:100%;min-height:180px;max-height:420px;object-fit:contain;background:#101827;border-radius:13px}.live-status{padding:10px 12px;background:#f1f5fb;border-radius:10px;font-size:12px;color:#53627b}.live-warning{padding:11px;background:#fff7e8;color:#80510b;border:1px solid #f3dfb8;border-radius:10px;font-size:12px;line-height:1.5;margin:10px 0}.live-actions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.live-viewers{font-size:12px;color:#718098;margin:8px 0}@media(max-width:560px){.live-grid{grid-template-columns:1fr}.live-videos{grid-template-columns:1fr}.live-wrap{padding:13px}}
 </style><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script></head>
 <body>
 <header class="top"><div class="brand"><div class="logo">N</div><div><strong>TC NOVA</strong><small>CONNECT • CREATE • GROW</small></div></div><label class="search">⌕ <input id="search" placeholder="Search people, groups and posts"></label><div class="top-actions"><button class="btn primary" id="authButton" onclick="openAuth()" style="padding:9px 13px">Sign in</button><button class="round" aria-label="Messages" onclick="notify('Messages demo opened')">✉<i class="dot"></i></button><button class="round" aria-label="Notifications" onclick="tcShowSection('Notifications')">♧<span id="tcNotificationCount" class="count-badge"></span></button><div class="avatar">A</div></div></header>
@@ -132,6 +134,138 @@ function mobileView(b,v){tcShowSection(v)}
 document.getElementById('search').addEventListener('input',e=>{const q=e.target.value.toLowerCase();document.querySelectorAll('#feed .post').forEach(p=>p.style.display=p.innerText.toLowerCase().includes(q)?'':'none')});
 
 tcRefresh();
+
+let tcLiveChannel=null,tcLiveRoom=null,tcLiveLocalStream=null,tcLivePeers=new Map(),tcLiveIsHost=false,tcLivePresenceTimer=null;
+const tcLiveRtcConfig={iceServers:[{urls:'stun:stun.l.google.com:19302'}]};
+function tcLiveSetStatus(message){const n=document.getElementById('tcLiveStatus');if(n)n.textContent=message}
+function tcLiveSignal(to,kind,data={}){if(!tcLiveChannel||!tcUser)return Promise.resolve();return tcLiveChannel.send({type:'broadcast',event:'signal',payload:{from:tcUser.id,to,kind,data}})}
+function tcLiveMakePeer(peerId,isHost){
+ const pc=new RTCPeerConnection(tcLiveRtcConfig);
+ if(isHost&&tcLiveLocalStream)tcLiveLocalStream.getTracks().forEach(track=>pc.addTrack(track,tcLiveLocalStream));
+ if(!isHost){const remote=new MediaStream();const video=document.getElementById('tcLiveRemoteVideo');if(video)video.srcObject=remote;pc.ontrack=e=>{e.streams[0]?.getTracks().forEach(t=>remote.addTrack(t));if(video)video.play().catch(()=>{})}}
+ pc.onicecandidate=e=>{if(e.candidate)tcLiveSignal(peerId,'ice',e.candidate.toJSON())};
+ pc.onconnectionstatechange=()=>{if(['failed','closed','disconnected'].includes(pc.connectionState)){if(tcLivePeers.get(peerId)===pc)tcLivePeers.delete(peerId);tcLiveUpdatePresence()}};
+ tcLivePeers.set(peerId,pc);return pc
+}
+async function tcLiveHandleSignal(message){
+ if(!message||message.to!==tcUser?.id||message.from===tcUser?.id)return;
+ const peerId=message.from;
+ try{
+  if(tcLiveIsHost&&message.kind==='hello'){
+   if(tcLivePeers.has(peerId))return;
+   const pc=tcLiveMakePeer(peerId,true),offer=await pc.createOffer();await pc.setLocalDescription(offer);
+   await tcLiveSignal(peerId,'offer',pc.localDescription.toJSON());return;
+  }
+  if(!tcLiveIsHost&&message.kind==='offer'){
+   let pc=tcLivePeers.get(peerId)||tcLiveMakePeer(peerId,false);
+   await pc.setRemoteDescription(new RTCSessionDescription(message.data));
+   const answer=await pc.createAnswer();await pc.setLocalDescription(answer);
+   await tcLiveSignal(peerId,'answer',pc.localDescription.toJSON());return;
+  }
+  if(tcLiveIsHost&&message.kind==='answer'){
+   const pc=tcLivePeers.get(peerId);if(pc)await pc.setRemoteDescription(new RTCSessionDescription(message.data));return;
+  }
+  if(message.kind==='ice'){
+   const pc=tcLivePeers.get(peerId);if(pc&&pc.remoteDescription)await pc.addIceCandidate(new RTCIceCandidate(message.data));
+  }
+ }catch(e){console.warn('Live signal:',e);tcLiveSetStatus('Connection issue: '+(e.message||'please try again'))}
+}
+function tcLiveUpdatePresence(){
+ if(!tcLiveChannel)return;
+ const state=tcLiveChannel.presenceState(),ids=new Set();
+ Object.values(state).flat().forEach(x=>{if(x?.user_id)ids.add(x.user_id)});
+ const el=document.getElementById('tcLiveViewerCount');if(el)el.textContent=Math.max(0,ids.size-1)+' viewer(s) connected';
+}
+async function tcLiveCleanup(){
+ if(tcLivePresenceTimer)clearInterval(tcLivePresenceTimer);tcLivePresenceTimer=null;
+ for(const pc of tcLivePeers.values())pc.close();tcLivePeers.clear();
+ if(tcLiveLocalStream){tcLiveLocalStream.getTracks().forEach(t=>t.stop());tcLiveLocalStream=null}
+ if(tcLiveChannel){await tcSupabase.removeChannel(tcLiveChannel);tcLiveChannel=null}
+ tcLiveRoom=null;tcLiveIsHost=false;
+}
+async function tcLoadLiveRooms(){
+ const root=document.getElementById('tcLiveRooms');if(!root)return;
+ root.innerHTML='<div class="friends-empty">Loading live rooms…</div>';
+ const {data,error}=await tcSupabase.from('live_rooms').select('id,host_id,title,description,status,created_at,started_at').in('status',['live','scheduled']).order('created_at',{ascending:false}).limit(40);
+ if(error){root.textContent=error.message;return}
+ root.replaceChildren();
+ if(!data?.length){root.innerHTML='<div class="friends-empty">No live rooms yet. Create a room and invite your community.</div>';return}
+ data.forEach(room=>{
+  const card=document.createElement('article');card.className='live-card';
+  const state=document.createElement('span');state.className='live-state';state.textContent=room.status==='live'?'● LIVE NOW':'SCHEDULED';
+  const title=document.createElement('h3');title.textContent=room.title;
+  const desc=document.createElement('p');desc.textContent=room.description||'A TC NOVA live room.';
+  const actions=document.createElement('div');actions.className='live-actions';
+  if(room.host_id===tcUser?.id&&room.status==='scheduled')actions.append(tcGroupButton('Start live','primary',()=>tcStartLiveRoom(room.id)));
+  if(room.status==='live')actions.append(tcGroupButton('Join room','primary',()=>tcJoinLiveRoom(room,false)));
+  if(room.host_id===tcUser?.id)actions.append(tcGroupButton('Delete','secondary',()=>tcDeleteLiveRoom(room.id)));
+  card.append(state,title,desc,actions);root.append(card);
+ });
+}
+async function tcCreateLiveRoom(){
+ if(!tcUser){openAuth();return}
+ const title=document.getElementById('tcLiveTitle')?.value.trim(),description=document.getElementById('tcLiveDescription')?.value.trim()||'';
+ if(!title||title.length<3){notify('Enter a room title (at least 3 characters)');return}
+ const {data,error}=await tcSupabase.from('live_rooms').insert({host_id:tcUser.id,title,description,status:'scheduled'}).select('id,host_id,title,description,status').single();
+ if(error){notify(error.message);return}
+ notify('Live room created');await tcLoadLiveRooms();await tcStartLiveRoom(data.id)
+}
+async function tcStartLiveRoom(roomId){
+ if(!tcUser){openAuth();return}
+ try{
+  await tcLiveCleanup();
+  const {data:room,error}=await tcSupabase.from('live_rooms').select('*').eq('id',roomId).eq('host_id',tcUser.id).single();
+  if(error||!room){notify(error?.message||'Room not found');return}
+  tcLiveLocalStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'},audio:true});
+  const {error:updateError}=await tcSupabase.from('live_rooms').update({status:'live',started_at:new Date().toISOString(),ended_at:null}).eq('id',roomId).eq('host_id',tcUser.id);
+  if(updateError){tcLiveLocalStream.getTracks().forEach(t=>t.stop());tcLiveLocalStream=null;notify(updateError.message);return}
+  await tcJoinLiveRoom({...room,status:'live'},true);
+ }catch(e){notify(e.name==='NotAllowedError'?'Allow camera and microphone access to go live.':(e.message||'Could not start live video'));tcLiveSetStatus('Camera/microphone unavailable')}
+}
+async function tcJoinLiveRoom(room,isHost){
+ if(!tcUser){openAuth();return}
+ await tcLiveCleanup();tcLiveRoom=room;tcLiveIsHost=isHost;
+ const stage=document.getElementById('tcLiveStage');if(!stage)return;
+ stage.hidden=false;document.getElementById('tcLiveRoomTitle').textContent=room.title;
+ document.getElementById('tcLiveHostVideo').hidden=!isHost;
+ document.getElementById('tcLiveRemoteVideo').hidden=isHost;
+ document.getElementById('tcLiveLocalVideo').srcObject=isHost?tcLiveLocalStream:null;
+ document.getElementById('tcLiveHostControls').hidden=!isHost;
+ document.getElementById('tcLiveViewerControls').hidden=isHost;
+ tcLiveSetStatus('Connecting to secure room…');
+ const {data:{session}}=await tcSupabase.auth.getSession();if(session?.access_token)await tcSupabase.realtime.setAuth(session.access_token);
+ const topic='tc-live:'+room.id;
+ tcLiveChannel=tcSupabase.channel(topic,{config:{private:true,presence:{key:tcUser.id},broadcast:{self:false}}})
+ .on('broadcast',{event:'signal'},({payload})=>tcLiveHandleSignal(payload))
+ .on('presence',{event:'sync'},()=>tcLiveUpdatePresence())
+ .on('presence',{event:'join'},()=>tcLiveUpdatePresence())
+ .on('presence',{event:'leave'},()=>tcLiveUpdatePresence());
+ tcLiveChannel.subscribe(async status=>{
+  if(status==='SUBSCRIBED'){
+   await tcLiveChannel.track({user_id:tcUser.id,display_name:tcUser.user_metadata?.display_name||tcUser.email?.split('@')[0]||'Member',joined_at:new Date().toISOString()});
+   tcLiveSetStatus(isHost?'You are live. Waiting for viewers…':'Connected. Requesting the live stream…');
+   tcLiveUpdatePresence();
+   if(!isHost)await tcLiveSignal(room.host_id,'hello',{});
+  }else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT')tcLiveSetStatus('Could not join this room. Check your connection and sign-in.');
+ });
+ if(isHost)tcLivePresenceTimer=setInterval(tcLiveUpdatePresence,2500);
+}
+async function tcEndLiveRoom(){
+ const room=tcLiveRoom;if(!room||!tcLiveIsHost)return;
+ const {error}=await tcSupabase.from('live_rooms').update({status:'ended',ended_at:new Date().toISOString()}).eq('id',room.id).eq('host_id',tcUser.id);
+ if(error){notify(error.message);return}
+ await tcLiveCleanup();const stage=document.getElementById('tcLiveStage');if(stage)stage.hidden=true;
+ notify('Live session ended');await tcLoadLiveRooms();
+}
+async function tcLeaveLiveRoom(){
+ await tcLiveCleanup();const stage=document.getElementById('tcLiveStage');if(stage)stage.hidden=true;await tcLoadLiveRooms();
+}
+async function tcDeleteLiveRoom(id){
+ if(!tcUser||!confirm('Delete this live room?'))return;
+ const {error}=await tcSupabase.from('live_rooms').delete().eq('id',id).eq('host_id',tcUser.id);
+ if(error){notify(error.message);return}notify('Room deleted');await tcLoadLiveRooms()
+}
+
 const tcHome=document.querySelector('.center').innerHTML;
 function tcShowSection(name){
  const center=document.querySelector('.center');
@@ -145,6 +279,7 @@ function tcShowSection(name){
  else if(name==='Saved'){center.innerHTML='<section class="panel friends-wrap"><h2 style="margin:0">Saved posts</h2><p class="friends-note">Keep posts you want to come back to.</p><div id="tcSavedPostsContent"></div></section>';tcLoadSavedPosts()}
  else if(name==='Marketplace'){tcMarketMode='browse';center.innerHTML='<section class="panel market-wrap"><div class="market-head"><div><h2 style="margin:0">Marketplace</h2><p class="friends-note">Discover listings from the TC NOVA community.</p></div><button class="btn primary" onclick="tcToggleMarketForm()">+ Create listing</button></div><div id="tcMarketCreateForm" class="market-form" hidden><h3>List an item</h3><input id="tcMarketTitle" maxlength="120" placeholder="What are you selling?"><textarea id="tcMarketDescription" placeholder="Describe the item"></textarea><select id="tcMarketCategoryNew"><option>Electronics</option><option>Home & Living</option><option>Vehicles</option><option>Fashion</option><option>Books</option><option>Sports</option><option>Services</option><option>Other</option></select><input id="tcMarketPrice" type="number" min="0" step="0.01" placeholder="Price in ₹"><input id="tcMarketLocation" maxlength="120" placeholder="Location"><input id="tcMarketImage" type="url" placeholder="Image URL (HTTPS, optional)"><div class="market-actions"><button class="btn primary" onclick="tcCreateListing()">Publish listing</button><button class="btn secondary" onclick="tcToggleMarketForm()">Cancel</button></div></div><div class="market-tabs"><button data-mode="browse" class="active" onclick="tcSetMarketMode(\'browse\')">Browse</button><button data-mode="saved" onclick="tcSetMarketMode(\'saved\')">Saved items</button></div><div class="market-tools"><input id="tcMarketSearch" placeholder="Search listings" oninput="tcFilterMarketplace()"><select id="tcMarketCategory" onchange="tcFilterMarketplace()"><option>All</option><option>Electronics</option><option>Home & Living</option><option>Vehicles</option><option>Fashion</option><option>Books</option><option>Sports</option><option>Services</option><option>Other</option></select></div><div id="tcMarketContent"></div></section>';tcLoadMarketplace()}
  else if(name==='Events'){center.innerHTML='<section class="panel events-wrap"><div class="events-header"><div><h2 style="margin:0">Events</h2><p class="friends-note">Discover gatherings and let your community know you are coming.</p></div><button class="btn primary" onclick="tcToggleEventForm()">+ Create event</button></div><div id="tcEventCreateForm" class="event-create" hidden><h3>Create an event</h3><input id="tcEventTitle" maxlength="120" placeholder="Event name"><textarea id="tcEventDescription" placeholder="Tell people about your event"></textarea><input id="tcEventLocation" maxlength="200" placeholder="Location or online link"><label>Starts</label><input id="tcEventStarts" type="datetime-local"><label>Ends (optional)</label><input id="tcEventEnds" type="datetime-local"><select id="tcEventVisibility"><option value="public">Public event</option><option value="private">Private event</option></select><div class="event-actions"><button class="btn primary" onclick="tcCreateEvent()">Publish event</button><button class="btn secondary" onclick="tcToggleEventForm()">Cancel</button></div></div><div id="tcEventsContent"></div></section>';tcLoadEvents()}
+ else if(name==='Live'){center.innerHTML='<section class="panel live-wrap"><div class="live-hero"><span class="live-beta">BETA • EXPERIMENTAL VIDEO</span><h2>Live Video</h2><p>Start a live room, share your camera and meet your community in real time.</p></div><div class="live-create"><h3 style="margin:0 0 9px">Create a live room</h3><input id="tcLiveTitle" maxlength="120" placeholder="Live room title"><textarea id="tcLiveDescription" maxlength="500" placeholder="What are you going live about?"></textarea><button class="btn primary" onclick="tcCreateLiveRoom()">Create & Go Live</button></div><div class="live-warning">Video is currently experimental peer-to-peer streaming. It uses a public STUN server only; some mobile networks, office Wi-Fi or restrictive NATs may block the connection. Viewer capacity and reliability are limited until a TURN relay is configured. Camera and microphone permission are required.</div><div class="section-head"><b>Live rooms</b><button class="btn secondary" onclick="tcLoadLiveRooms()">Refresh</button></div><div id="tcLiveRooms"></div><section id="tcLiveStage" class="panel live-stage" style="margin-top:15px" hidden><div class="section-head"><b id="tcLiveRoomTitle">Live room</b><button class="btn secondary" onclick="tcLeaveLiveRoom()">Leave room</button></div><div id="tcLiveStatus" class="live-status">Connecting…</div><div id="tcLiveViewerCount" class="live-viewers">0 viewers connected</div><div class="live-videos"><div id="tcLiveHostVideo"><video id="tcLiveLocalVideo" autoplay playsinline muted></video><small>Host preview</small></div><video id="tcLiveRemoteVideo" autoplay playsinline controls></video></div><div id="tcLiveHostControls" class="live-actions" hidden><button class="btn primary" onclick="tcEndLiveRoom()">End live session</button></div><div id="tcLiveViewerControls" class="live-actions" hidden><span class="friends-note">Waiting for the host stream…</span></div></section></section>';tcLoadLiveRooms();if(!tcUser)notify("Sign in to create or join live rooms");}
  else if(name==='Communities'){tcActiveGroup=null;tcGroupTab='discover';center.innerHTML='<section class="panel groups-wrap"><div class="groups-hero"><div><h2 style="margin:0">Groups & Communities</h2><p class="friends-note">Find your people, share updates and build communities.</p></div><button class="btn primary" onclick="tcShowCreateGroup()">+ Create group</button></div><div id="tcGroupCreate" class="group-create" hidden><h3>Create a community</h3><input id="tcNewGroupName" maxlength="80" placeholder="Group name"><textarea id="tcNewGroupDescription" maxlength="500" placeholder="What is this group about?"></textarea><select id="tcGroupCreatePrivacy"><option value="public">Public — anyone can discover and view posts</option><option value="private">Private — discoverable, members-only posts</option><option value="hidden">Hidden — members only, not listed publicly</option></select><div class="group-actions"><button class="btn primary" onclick="tcCreateGroup()">Create group</button><button class="btn secondary" onclick="tcShowCreateGroup()">Cancel</button></div></div><div id="tcGroupsContent"></div></section>';tcLoadGroups()}
  else{
   center.replaceChildren();
