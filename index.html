@@ -35,8 +35,8 @@ function closeComposer(){document.getElementById('modal').style.display='none'}
 function publishPost(){const v=document.getElementById('postText').value.trim();if(!v){notify('Write something before publishing');return}const a=document.createElement('article');a.className='panel post';a.innerHTML='<div class="post-head"><div class="avatar">A</div><div><b>Arul</b><small>Just now · Demo post</small></div></div><p></p><div class="post-actions"><button onclick="like(this)">♡ Like <span>0</span></button><button onclick="notify(\'Comments panel demo\')">◯ Comment</button><button onclick="notify(\'Share link copied in demo\')">↗ Share</button></div>';a.querySelector('p').textContent=v;document.getElementById('feed').prepend(a);document.getElementById('postText').value='';closeComposer();notify('Your demo post was added')}
 function like(b){const s=b.querySelector('span');const liked=b.classList.toggle('liked');b.firstChild.textContent=liked?'♥ Like ':'♡ Like ';s.textContent=Number(s.textContent)+(liked?1:-1)}
 document.querySelectorAll('.menu button[data-view]').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.menu button').forEach(x=>x.classList.remove('active'));b.classList.add('active');const v=b.dataset.view;if(v!=='Home Feed')notify(v+' section preview — full feature is in the next phase');else notify('Home Feed')}));
-function mobileView(b,v){document.querySelectorAll('.mobile-nav button').forEach(x=>x.classList.remove('active'));b.classList.add('active');if(v!=='Home Feed')notify(v+' preview')}
-document.getElementById('search').addEventListener('keydown',e=>{if(e.key==='Enter')notify('Search preview: '+e.target.value)});
+function mobileView(b,v){tcShowSection(v)}
+document.getElementById('search').addEventListener('input',e=>{const q=e.target.value.toLowerCase();document.querySelectorAll('#feed .post').forEach(p=>p.style.display=p.innerText.toLowerCase().includes(q)?'':'none')});
 
 const tcHome=document.querySelector('.center').innerHTML;
 function tcShowSection(name){
