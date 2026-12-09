@@ -269,8 +269,8 @@ async function tcLoadPosts(){
  for(const post of (data||[]).slice().reverse()){
   const el=document.createElement('article');el.className='panel post';el.dataset.livePost=post.id;
   const head=document.createElement('div');head.className='post-head';
-  const av=document.createElement('div');av.className='avatar';av.textContent=(post.profiles?.display_name||'M')[0].toUpperCase();
-  const meta=document.createElement('div');const who=document.createElement('b');who.textContent=post.profiles?.display_name||'TC NOVA Member';const when=document.createElement('small');when.textContent=new Date(post.created_at).toLocaleString();meta.append(who,when);head.append(av,meta);
+  const av=document.createElement('button');av.type='button';av.className='avatar';av.textContent=(post.profiles?.display_name||'M')[0].toUpperCase();av.title='Open member profile';av.style.cursor='pointer';av.onclick=()=>tcOpenMemberProfile(post.user_id);
+  const meta=document.createElement('div');const who=document.createElement('button');who.type='button';who.textContent=post.profiles?.display_name||'TC NOVA Member';who.title='Open member profile';who.style.cssText='border:0;background:transparent;padding:0;font:inherit;font-weight:700;color:inherit;cursor:pointer;text-align:left';who.onclick=()=>tcOpenMemberProfile(post.user_id);const when=document.createElement('small');when.textContent=new Date(post.created_at).toLocaleString();meta.append(who,when);head.append(av,meta);
   const body=document.createElement('p');body.textContent=post.body||'';
   const actions=document.createElement('div');actions.className='post-actions';
   const like=document.createElement('button');like.textContent='♡ Like ';const count=document.createElement('span');count.textContent=String(post.post_likes?.[0]?.count||0);like.append(count);like.onclick=()=>tcToggleLike(post.id,like);
