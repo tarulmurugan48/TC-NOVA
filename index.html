@@ -268,6 +268,8 @@ async function tcLoadPosts(){
  if(tcUser){const saved=await tcSupabase.from('post_saves').select('post_id').eq('user_id',tcUser.id);(saved.data||[]).forEach(x=>tcSavedPostIds.add(x.post_id))}
  const tcLikedPostIds=new Set();
  if(tcUser&&(data||[]).length){const liked=await tcSupabase.from('post_likes').select('post_id').eq('user_id',tcUser.id).in('post_id',data.map(p=>p.id));(liked.data||[]).forEach(x=>tcLikedPostIds.add(x.post_id))}
+ const tcCommentCounts={};
+ if((data||[]).length){const commentRows=await tcSupabase.from('comments').select('post_id').in('post_id',data.map(p=>p.id)).limit(5000);if(!commentRows.error)(commentRows.data||[]).forEach(x=>{tcCommentCounts[x.post_id]=(tcCommentCounts[x.post_id]||0)+1})}
  for(const post of (data||[]).slice().reverse()){
   const el=document.createElement('article');el.className='panel post';el.id='tc-post-'+post.id;el.dataset.livePost=post.id;
   const head=document.createElement('div');head.className='post-head';
@@ -276,7 +278,7 @@ async function tcLoadPosts(){
   const body=document.createElement('p');body.textContent=post.body||'';
   const actions=document.createElement('div');actions.className='post-actions';
   const like=document.createElement('button');like.textContent=tcLikedPostIds.has(post.id)?'♥ Like ':'♡ Like ';if(tcLikedPostIds.has(post.id))like.classList.add('liked');const count=document.createElement('span');count.textContent=String(post.post_likes?.[0]?.count||0);like.append(count);like.onclick=()=>tcToggleLike(post.id,like);
-  const comment=document.createElement('button');comment.textContent='◯ Comments';comment.onclick=()=>tcOpenComments(post.id,el);
+  const comment=document.createElement('button');comment.textContent='◯ Comments '+(tcCommentCounts[post.id]||0);comment.setAttribute('aria-label',(tcCommentCounts[post.id]||0)+' comments');comment.onclick=()=>tcOpenComments(post.id,el);
   const save=document.createElement('button');save.textContent=tcSavedPostIds.has(post.id)?'★ Saved':'☆ Save';save.onclick=()=>tcTogglePostSave(post.id,save);
   const share=document.createElement('button');share.textContent='↗ Share';share.onclick=()=>tcSharePost(post.id,post.body||'');
   actions.append(like,comment,share,save);el.append(head,body,actions);feed.prepend(el);
