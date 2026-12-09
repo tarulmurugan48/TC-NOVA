@@ -139,7 +139,8 @@ let tcLiveChannel=null,tcLiveRoom=null,tcLiveLocalStream=null,tcLivePeers=new Ma
 const tcLiveRtcConfig={iceServers:[{urls:'stun:stun.l.google.com:19302'}]};
 function tcLiveSetStatus(message){const n=document.getElementById('tcLiveStatus');if(n)n.textContent=message}
 function tcLiveSignal(to,kind,data={}){if(!tcLiveChannel||!tcUser)return Promise.resolve();return tcLiveChannel.send({type:'broadcast',event:'signal',payload:{from:tcUser.id,to,kind,data}})}
-async function tcLiveFlushIce(peerId,pc){const pending=tcLivePendingIce.get(peerId)||[];tcLivePendingIce.delete(peerId);for(const candidate of pending){try{await pc.addIceCandidate(new RTCIceCandidate(candidate))}catch(e){console.warn('Queued ICE candidate:',e.message)}}}\nfunction tcLiveMakePeer(peerId,isHost){
+async function tcLiveFlushIce(peerId,pc){const pending=tcLivePendingIce.get(peerId)||[];tcLivePendingIce.delete(peerId);for(const candidate of pending){try{await pc.addIceCandidate(new RTCIceCandidate(candidate))}catch(e){console.warn('Queued ICE candidate:',e.message)}}}
+function tcLiveMakePeer(peerId,isHost){
  const pc=new RTCPeerConnection(tcLiveRtcConfig);
  if(isHost&&tcLiveLocalStream)tcLiveLocalStream.getTracks().forEach(track=>pc.addTrack(track,tcLiveLocalStream));
  if(!isHost){const remote=new MediaStream();const video=document.getElementById('tcLiveRemoteVideo');if(video)video.srcObject=remote;pc.ontrack=e=>{e.streams[0]?.getTracks().forEach(t=>remote.addTrack(t));if(video)video.play().catch(()=>{})}}
