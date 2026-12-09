@@ -532,6 +532,71 @@ async function tcDeleteLiveRoom(id){
  if(error){notify(error.message);return}notify('Room deleted');await tcLoadLiveRooms()
 }
 
+
+let tcPagesCache=[];
+async function tcLoadPages(){
+ const root=document.getElementById('tcPagesContent');if(!root||!tcUser)return;
+ root.innerHTML='<div class="friends-empty">Loading Pages…</div>';
+ const {data,error}=await tcSupabase.from('pages').select('id,owner_id,name,username,category,bio,created_at').order('created_at',{ascending:false}).limit(80);
+ if(error){root.textContent=error.message;return}
+ tcPagesCache=data||[];const ids=tcPagesCache.map(p=>p.id);let follows=[];
+ if(ids.length){const r=await tcSupabase.from('page_followers').select('page_id,user_id').in('page_id',ids);if(r.error){root.textContent=r.error.message;return}follows=r.data||[]}
+ const counts={};follows.forEach(x=>counts[x.page_id]=(counts[x.page_id]||0)+1);
+ tcRenderPages(counts,new Set(follows.filter(x=>x.user_id===tcUser.id).map(x=>x.page_id)));
+}
+function tcRenderPages(counts={},following=new Set()){
+ const root=document.getElementById('tcPagesContent');if(!root)return;root.replaceChildren();
+ if(!tcPagesCache.length){const e=document.createElement('div');e.className='friends-empty';e.textContent='No Pages yet. Create the first Page for your community.';root.append(e);return}
+ const grid=document.createElement('div');grid.className='pages-grid';
+ tcPagesCache.forEach(p=>{
+  const card=document.createElement('article');card.className='page-card';
+  const cover=document.createElement('div');cover.className='page-card-cover';
+  const body=document.createElement('div');body.className='page-card-body';
+  const h=document.createElement('h3');h.textContent=p.name;
+  const user=document.createElement('small');user.textContent='@'+p.username+' · '+(p.category||'Community');
+  const bio=document.createElement('p');bio.textContent=p.bio||'A community Page on TC NOVA.';
+  const meta=document.createElement('div');meta.className='page-card-meta';meta.textContent=(counts[p.id]||0)+' followers'+(p.owner_id===tcUser.id?' · You manage this Page':'');
+  const actions=document.createElement('div');actions.className='page-actions';
+  if(p.owner_id!==tcUser.id){const b=document.createElement('button');b.className='btn '+(following.has(p.id)?'secondary':'primary');b.textContent=following.has(p.id)?'Following':'Follow';b.onclick=()=>tcTogglePageFollow(p.id);actions.append(b)}
+  else{const b=document.createElement('button');b.className='btn secondary';b.textContent='Manage Page';b.onclick=()=>tcEditPage(p.id);actions.append(b)}
+  body.append(h,user,bio,meta,actions);card.append(cover,body);grid.append(card);
+ });root.append(grid);
+}
+function tcTogglePageForm(){const f=document.getElementById('tcPageCreateForm');if(f)f.hidden=!f.hidden}
+async function tcCreatePage(){
+ if(!tcUser){openAuth();return}
+ const name=document.getElementById('tcPageName')?.value.trim()||'';
+ const username=(document.getElementById('tcPageUsername')?.value||'').trim().toLowerCase().replaceAll(' ','');
+ const category=document.getElementById('tcPageCategory')?.value||'Community';
+ const bio=document.getElementById('tcPageBio')?.value.trim()||'';
+ if(name.length<2){notify('Enter a Page name with at least 2 characters');return}
+ if(username.length<3||username.length>40){notify('Page username must be 3 to 40 characters');return}
+ const {data,error}=await tcSupabase.from('pages').insert({owner_id:tcUser.id,name,username,category,bio}).select('id').single();
+ if(error){notify(error.message);return}
+ const member=await tcSupabase.from('page_members').insert({page_id:data.id,user_id:tcUser.id,role:'owner'});
+ if(member.error)console.warn('Page owner membership:',member.error.message);
+ notify('Your Page has been created');tcTogglePageForm();await tcLoadPages();
+}
+async function tcTogglePageFollow(id){
+ if(!tcUser){openAuth();return}
+ const existing=await tcSupabase.from('page_followers').select('page_id').eq('page_id',id).eq('user_id',tcUser.id).maybeSingle();
+ if(existing.error){notify(existing.error.message);return}
+ const result=existing.data?await tcSupabase.from('page_followers').delete().eq('page_id',id).eq('user_id',tcUser.id):await tcSupabase.from('page_followers').insert({page_id:id,user_id:tcUser.id});
+ if(result.error){notify(result.error.message);return}await tcLoadPages();
+}
+function tcEditPage(id){
+ const p=tcPagesCache.find(x=>x.id===id);if(!p)return;
+ const name=prompt('Page name',p.name);if(name===null)return;
+ const bio=prompt('Page description',p.bio||'');if(bio===null)return;
+ const username=prompt('Page username',p.username);if(username===null)return;
+ tcSavePageDetails(id,name.trim(),bio.trim(),username.trim().toLowerCase());
+}
+async function tcSavePageDetails(id,name,bio,username){
+ if(name.length<2||username.length<3||username.length>40){notify('Check the Page name and username');return}
+ const {error}=await tcSupabase.from('pages').update({name,bio,username,updated_at:new Date().toISOString()}).eq('id',id).eq('owner_id',tcUser.id);
+ if(error){notify(error.message);return}notify('Page updated');await tcLoadPages();
+}
+
 const tcHome=document.querySelector('.center').innerHTML;
 function tcShowSection(name){
  document.querySelectorAll('.fb-top-nav button[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===name));
@@ -549,6 +614,7 @@ function tcShowSection(name){
  else if(name==='Saved'){center.innerHTML='<section class="panel friends-wrap"><h2 style="margin:0">Saved posts</h2><p class="friends-note">Keep posts you want to come back to.</p><div id="tcSavedPostsContent"></div></section>';tcLoadSavedPosts()}
  else if(name==='Marketplace'){tcMarketMode='browse';center.innerHTML='<section class="panel market-wrap"><div class="market-head"><div><h2 style="margin:0">Marketplace</h2><p class="friends-note">Discover listings from the TC NOVA community.</p></div><button class="btn primary" onclick="tcToggleMarketForm()">+ Create listing</button></div><div id="tcMarketCreateForm" class="market-form" hidden><h3>List an item</h3><input id="tcMarketTitle" maxlength="120" placeholder="What are you selling?"><textarea id="tcMarketDescription" placeholder="Describe the item"></textarea><select id="tcMarketCategoryNew"><option>Electronics</option><option>Home & Living</option><option>Vehicles</option><option>Fashion</option><option>Books</option><option>Sports</option><option>Services</option><option>Other</option></select><input id="tcMarketPrice" type="number" min="0" step="0.01" placeholder="Price in ₹"><input id="tcMarketLocation" maxlength="120" placeholder="Location"><input id="tcMarketImage" type="url" placeholder="Image URL (HTTPS, optional)"><div class="market-actions"><button class="btn primary" onclick="tcCreateListing()">Publish listing</button><button class="btn secondary" onclick="tcToggleMarketForm()">Cancel</button></div></div><div class="market-tabs"><button data-mode="browse" class="active" onclick="tcSetMarketMode(\'browse\')">Browse</button><button data-mode="saved" onclick="tcSetMarketMode(\'saved\')">Saved items</button></div><div class="market-tools"><input id="tcMarketSearch" placeholder="Search listings" oninput="tcFilterMarketplace()"><select id="tcMarketCategory" onchange="tcFilterMarketplace()"><option>All</option><option>Electronics</option><option>Home & Living</option><option>Vehicles</option><option>Fashion</option><option>Books</option><option>Sports</option><option>Services</option><option>Other</option></select></div><div id="tcMarketContent"></div></section>';tcLoadMarketplace()}
  else if(name==='Events'){center.innerHTML='<section class="panel events-wrap"><div class="events-header"><div><h2 style="margin:0">Events</h2><p class="friends-note">Discover gatherings and let your community know you are coming.</p></div><button class="btn primary" onclick="tcToggleEventForm()">+ Create event</button></div><div id="tcEventCreateForm" class="event-create" hidden><h3>Create an event</h3><input id="tcEventTitle" maxlength="120" placeholder="Event name"><textarea id="tcEventDescription" placeholder="Tell people about your event"></textarea><input id="tcEventLocation" maxlength="200" placeholder="Location or online link"><label>Starts</label><input id="tcEventStarts" type="datetime-local"><label>Ends (optional)</label><input id="tcEventEnds" type="datetime-local"><select id="tcEventVisibility"><option value="public">Public event</option><option value="private">Private event</option></select><div class="event-actions"><button class="btn primary" onclick="tcCreateEvent()">Publish event</button><button class="btn secondary" onclick="tcToggleEventForm()">Cancel</button></div></div><div id="tcEventsContent"></div></section>';tcLoadEvents()}
+ else if(name==='Pages'){center.innerHTML='<section class="panel pages-wrap"><div class="pages-hero"><h2>Pages</h2><p>Create a public space for your brand, creator profile or community. Build followers and manage your Page.</p></div><div class="pages-toolbar"><div><b>Discover Pages</b><p class="friends-note">Follow Pages and keep up with their updates.</p></div><button class="btn primary" onclick="tcTogglePageForm()">+ Create Page</button></div><div id="tcPageCreateForm" class="page-form" hidden><h3 style="margin:0 0 8px">Create your Page</h3><label>Page name</label><input id="tcPageName" maxlength="80" placeholder="Example: TC NOVA Community"><label>Page username</label><input id="tcPageUsername" maxlength="40" placeholder="example: tcnovacommunity"><label>Category</label><select id="tcPageCategory"><option>Community</option><option>Creator</option><option>Business</option><option>Education</option><option>Entertainment</option><option>Organization</option><option>Public figure</option></select><label>Description</label><textarea id="tcPageBio" maxlength="500" placeholder="Tell people what this Page is about"></textarea><div class="page-actions"><button class="btn primary" onclick="tcCreatePage()">Create Page</button><button class="btn secondary" onclick="tcTogglePageForm()">Cancel</button></div></div><div id="tcPagesContent"><div class="friends-empty">Loading Pages…</div></div></section>';tcLoadPages()}
  else if(name==='Live'){center.innerHTML='<section class="panel live-wrap"><div class="live-hero"><span class="live-beta">BETA • EXPERIMENTAL VIDEO</span><h2>Live Video</h2><p>Start a live room, share your camera and meet your community in real time.</p></div><div class="live-create"><h3 style="margin:0 0 9px">Create a live room</h3><input id="tcLiveTitle" maxlength="120" placeholder="Live room title"><textarea id="tcLiveDescription" maxlength="500" placeholder="What are you going live about?"></textarea><button class="btn primary" onclick="tcCreateLiveRoom()">Create & Go Live</button></div><div class="live-warning">Video is experimental peer-to-peer streaming. A secure TURN relay is used when configured; otherwise the app falls back to public STUN and some mobile networks or restrictive NATs may block connections. Viewer capacity is limited because each viewer connects directly to the host. Camera and microphone permission are required.</div><div class="section-head"><b>Live rooms</b><button class="btn secondary" onclick="tcLoadLiveRooms()">Refresh</button></div><div id="tcLiveRooms"></div><section id="tcLiveStage" class="panel live-stage" style="margin-top:15px" hidden><div class="section-head"><b id="tcLiveRoomTitle">Live room</b><button class="btn secondary" onclick="tcLeaveLiveRoom()">Leave room</button></div><div id="tcLiveStatus" class="live-status">Connecting…</div><div id="tcLiveViewerCount" class="live-viewers">0 viewers connected</div><div class="live-videos"><div id="tcLiveHostVideo"><video id="tcLiveLocalVideo" autoplay playsinline muted></video><small>Host preview</small></div><video id="tcLiveRemoteVideo" autoplay playsinline controls></video></div><div id="tcLiveHostControls" class="live-actions" hidden><button class="btn primary" onclick="tcEndLiveRoom()">End live session</button></div><div id="tcLiveViewerControls" class="live-actions" hidden><span class="friends-note">Waiting for the host stream…</span></div></section></section>';tcLoadLiveRooms();if(!tcUser)notify("Sign in to create or join live rooms");}
  else if(name==='Communities'){tcActiveGroup=null;tcGroupTab='discover';center.innerHTML='<section class="panel groups-wrap"><div class="groups-hero"><div><h2 style="margin:0">Groups & Communities</h2><p class="friends-note">Find your people, share updates and build communities.</p></div><button class="btn primary" onclick="tcShowCreateGroup()">+ Create group</button></div><div id="tcGroupCreate" class="group-create" hidden><h3>Create a community</h3><input id="tcNewGroupName" maxlength="80" placeholder="Group name"><textarea id="tcNewGroupDescription" maxlength="500" placeholder="What is this group about?"></textarea><select id="tcGroupCreatePrivacy"><option value="public">Public — anyone can discover and view posts</option><option value="private">Private — discoverable, members-only posts</option><option value="hidden">Hidden — members only, not listed publicly</option></select><div class="group-actions"><button class="btn primary" onclick="tcCreateGroup()">Create group</button><button class="btn secondary" onclick="tcShowCreateGroup()">Cancel</button></div></div><div id="tcGroupsContent"></div></section>';tcLoadGroups()}
  else{
