@@ -26,12 +26,12 @@ body:not(.tc-authenticated) .profile-mini .stats{display:none}body:not(.tc-authe
 <body>
 <header class="top"><div class="brand"><div class="logo">N</div><div><strong>TC NOVA</strong><small>CONNECT • CREATE • GROW</small></div></div><label class="search">⌕ <input id="search" placeholder="Search people, groups and posts"></label><div class="top-actions"><button class="btn primary" id="authButton" onclick="openAuth()" style="padding:9px 13px">Sign in</button><button class="round" aria-label="Messages" onclick="tcShowSection('Messages')">✉<i class="dot"></i></button><button class="round" aria-label="Notifications" onclick="tcShowSection('Notifications')">♧<span id="tcNotificationCount" class="count-badge"></span></button><button class="header-profile" id="headerProfileButton" onclick="tcShowSection('My Profile')" aria-label="Open profile"><span class="avatar" id="headerAvatar">A</span><span class="header-profile-name" id="headerProfileName">Guest</span></button></div></header>
 <nav class="fb-top-nav" aria-label="Main navigation">
-<button class="active" onclick="tcShowSection('Home Feed')" aria-label="Home"><span>⌂</span><small>Home</small></button>
-<button onclick="tcShowSection('Friends')" aria-label="Friends"><span>♧</span><small>Friends</small></button>
-<button onclick="tcShowSection('Live')" aria-label="Video"><span>▶</span><small>Video</small></button>
-<button onclick="tcShowSection('Marketplace')" aria-label="Marketplace"><span>▣</span><small>Marketplace</small></button>
-<button onclick="tcShowSection('Communities')" aria-label="Groups"><span>♧</span><small>Groups</small></button>
-<button onclick="tcShowSection('Gaming')" aria-label="Gaming"><span>♢</span><small>Gaming</small></button>
+<button class="active" data-view="Home Feed" onclick="tcShowSection('Home Feed')" aria-label="Home"><span>⌂</span><small>Home</small></button>
+<button data-view="Friends" onclick="tcShowSection('Friends')" aria-label="Friends"><span>♧</span><small>Friends</small></button>
+<button data-view="Live" onclick="tcShowSection('Live')" aria-label="Video"><span>▶</span><small>Video</small></button>
+<button data-view="Marketplace" onclick="tcShowSection('Marketplace')" aria-label="Marketplace"><span>▣</span><small>Marketplace</small></button>
+<button data-view="Communities" onclick="tcShowSection('Communities')" aria-label="Groups"><span>♧</span><small>Groups</small></button>
+<button data-view="Photos & Videos" onclick="tcShowSection('Photos & Videos')" aria-label="Photos and videos"><span>▧</span><small>Photos</small></button>
 </nav>
 <div class="layout">
 <aside class="side"><section class="panel profile-mini"><div class="cover"></div><div class="avatar">A</div><b>Your TC NOVA Profile</b><small>Log in to see your account</small><div class="stats"><div><b>—</b><small>Friends</small></div><div><b>—</b><small>Posts</small></div><div><b>—</b><small>Groups</small></div></div></section>
@@ -337,6 +337,7 @@ async function tcDeleteLiveRoom(id){
 
 const tcHome=document.querySelector('.center').innerHTML;
 function tcShowSection(name){
+ document.querySelectorAll('.fb-top-nav button[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===name));
  if(!tcUser&&name!=='Home Feed'){openAuth();notify('Please log in to open '+name);return}
  const center=document.querySelector('.center');
  if(name==='Home Feed'){center.innerHTML=tcHome;}
