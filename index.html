@@ -150,6 +150,7 @@ async function tcLiveFlushIce(peerId,pc){const pending=tcLivePendingIce.get(peer
 async function tcLiveHandleSignal(message){
  if(!message||message.to!==tcUser?.id||message.from===tcUser?.id)return;
  const peerId=message.from;
+ if(message.kind==='ended'){tcLiveSetStatus('The host ended this live session.');await tcLiveCleanup();return}
  try{
   if(tcLiveIsHost&&message.kind==='hello'){
    if(tcLivePeers.has(peerId))return;
@@ -252,6 +253,7 @@ async function tcJoinLiveRoom(room,isHost){
 }
 async function tcEndLiveRoom(){
  const room=tcLiveRoom;if(!room||!tcLiveIsHost)return;
+ for(const peerId of tcLivePeers.keys())await tcLiveSignal(peerId,'ended',{});
  const {error}=await tcSupabase.from('live_rooms').update({status:'ended',ended_at:new Date().toISOString()}).eq('id',room.id).eq('host_id',tcUser.id);
  if(error){notify(error.message);return}
  await tcLiveCleanup();const stage=document.getElementById('tcLiveStage');if(stage)stage.hidden=true;
