@@ -606,8 +606,12 @@ function tcOpenPage(id){tcActivePageId=id;const p=tcPagesCache.find(x=>x.id===id
  document.getElementById('tcPageDetailName').textContent=p.name;document.getElementById('tcPageDetailMeta').textContent='@'+p.username+' · '+p.category;document.getElementById('tcPageDetailBio').textContent=p.bio||'';
  const own=p.owner_id===tcUser.id;tcActivePageRole=own?'owner':null;document.getElementById('tcPageBrandingTools').hidden=!own;document.getElementById('tcPagePostComposer').hidden=!own;
  const team=document.createElement('section');team.className='panel';team.id='tcPageTeamPanel';team.hidden=!own;
- team.innerHTML='<div class="section-head"><div><h3 style="margin:0">Page access</h3><small class="friends-note">Manage your team and invite people to follow this Page.</small></div></div><div class="page-comment-row"><input id="tcPageMemberUsername" maxlength="40" placeholder="Username to add to team"><select id="tcPageMemberRole"><option value="admin">Admin</option><option value="editor">Editor</option><option value="moderator">Moderator</option><option value="analyst">Analyst</option></select><button class="btn primary" onclick="tcAddPageMember()">Add team member</button></div><div class="page-comment-row"><input id="tcPageInviteUsername" maxlength="40" placeholder="Username to invite to follow"><button class="btn secondary" onclick="tcInvitePagePerson()">Invite to follow</button></div><div id="tcPageTeamList"><div class="friends-empty">Loading team…</div></div>';
- root.querySelector('.page-detail').after(team);if(own)tcLoadPageTeam(id);else tcLoadActivePagePermissions(id);tcSetPageScheduleMinimum();tcLoadScheduledPagePosts(id);tcLoadPageMedia(id,'all');
+ team.innerHTML='<div class="section-head"><div><h3 style="margin:0">Page access</h3><small class="friends-note">Manage your team and invite people to follow this Page.</small></div></div><div class="page-comment-row"><input id="tcPageMemberUsername" maxlength="40" placeholder="Username to add to team"><select id="tcPageMemberRole"><option value="admin">Admin</option><option value="editor">Editor</option><option value="moderator">Moderator</option><option value="analyst">Analyst</option></select><button class="btn primary" onclick="tcAddPageMember()">Add team member</button></div><div id="tcPageTeamList"><div class="friends-empty">Loading team…</div></div>';
+ root.querySelector('.page-detail').after(team);
+ const invitePanel=document.createElement('section');invitePanel.className='panel';invitePanel.id='tcPageInvitePanel';invitePanel.hidden=!own;
+ invitePanel.innerHTML='<div class="section-head"><div><h3 style="margin:0">Invite people to follow</h3><small class="friends-note">Invite TC NOVA members to follow this Page.</small></div></div><div class="page-comment-row"><input id="tcPageInviteUsername" maxlength="40" placeholder="TC NOVA username"><button class="btn secondary" onclick="tcInvitePagePerson()">Send invitation</button></div>';
+ team.after(invitePanel);
+ if(own)tcLoadPageTeam(id);else tcLoadActivePagePermissions(id);tcSetPageScheduleMinimum();tcLoadScheduledPagePosts(id);tcLoadPageMedia(id,'all');
  const insights=document.createElement('section');insights.className='panel';insights.id='tcPageInsightsPanel';insights.hidden=!own;
  insights.innerHTML='<div class="section-head"><div><h3 style="margin:0">Page Insights</h3><small class="friends-note">A quick view of your Page activity.</small></div><button class="btn secondary" onclick="tcLoadPageInsights(tcActivePageId)">Refresh</button></div><div id="tcPageInsightStats" class="page-post-actions"><span class="friends-empty">Loading insights…</span></div>';
  team.after(insights);if(own)tcLoadPageInsights(id);
@@ -628,7 +632,9 @@ async function tcLoadActivePagePermissions(pageId){
  if(error){console.warn('Page permissions:',error.message);return}
  tcActivePageRole=data?.role||null;
  const canPublish=['owner','admin','editor'].includes(tcActivePageRole);
- const composer=document.getElementById('tcPagePostComposer');if(composer)composer.hidden=!canPublish;await tcLoadPagePosts(pageId);
+ const composer=document.getElementById('tcPagePostComposer');if(composer)composer.hidden=!canPublish;
+ const invite=document.getElementById('tcPageInvitePanel');if(invite)invite.hidden=!canPublish;
+ await tcLoadPagePosts(pageId);
 }
 async function tcLoadPageInsights(pageId){
  const root=document.getElementById('tcPageInsightStats');if(!root)return;
@@ -711,6 +717,10 @@ async function tcInvitePagePerson(){
  if(error){notify(error.message);return}if(!user){notify('No TC NOVA user found');return}if(user.id===tcUser.id){notify('You already manage this Page');return}
  const {data:follow}=await tcSupabase.from('page_followers').select('user_id').eq('page_id',tcActivePageId).eq('user_id',user.id).maybeSingle();
  if(follow){notify('This person already follows the Page');return}
+ const {data:existingInvite,error:lookupError}=await tcSupabase.from('page_invitations').select('id,status').eq('page_id',tcActivePageId).eq('invited_user_id',user.id).maybeSingle();
+ if(lookupError){notify(lookupError.message);return}
+ if(existingInvite?.status==='pending'){notify('An invitation is already pending for this person');return}
+ if(existingInvite?.status==='accepted'){notify('This person has already accepted the invitation');return}
  const {error:inviteError}=await tcSupabase.from('page_invitations').upsert({page_id:tcActivePageId,invited_user_id:user.id,invited_by:tcUser.id,status:'pending',responded_at:null},{onConflict:'page_id,invited_user_id'});
  if(inviteError){notify(inviteError.message);return}input.value='';notify('Page invitation sent');
 }
