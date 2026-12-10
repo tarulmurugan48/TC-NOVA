@@ -172,16 +172,20 @@ async function tcToggleMemberBlock(memberId,unblock=false){
  if(result.error){notify(result.error.message);return}
  notify(unblock?'Member unblocked':'Member blocked');tcShowSection('Friends');
 }
-async function tcReportMember(memberId){
- if(!tcUser||!memberId)return;
- const reason=prompt('Why are you reporting this profile? Enter one: spam, harassment, hate, violence, nudity, scam, fake_account, other','spam');
+async function tcReportMember(memberId){return tcReportContent('user',null,memberId)}
+async function tcReportContent(contentType,contentId,reportedUserId=null){
+ if(!tcUser)return;
+ const reason=prompt('Why are you reporting this '+(contentType==='user'?'profile':'post')+'? Enter one: spam, harassment, hate, violence, nudity, scam, fake_account, other','spam');
  if(reason===null)return;
  const allowed=['spam','harassment','hate','violence','nudity','scam','fake_account','other'];
  const normalized=reason.trim().toLowerCase().replaceAll(' ','_');
  if(!allowed.includes(normalized)){notify('Choose a valid report reason');return}
  const details=prompt('Add details (optional, up to 2000 characters)','')||'';
  if(details.length>2000){notify('Details are too long');return}
- const {error}=await tcSupabase.from('content_reports').insert({reporter_id:tcUser.id,reported_user_id:memberId,content_type:'user',reason:normalized,details});
+ const payload={reporter_id:tcUser.id,content_type:contentType,reason:normalized,details};
+ if(contentId)payload.content_id=contentId;
+ if(reportedUserId)payload.reported_user_id=reportedUserId;
+ const {error}=await tcSupabase.from('content_reports').insert(payload);
  if(error){notify(error.message);return}notify('Report submitted for review');
 }
 async function tcLoadFollowList(userId,kind,container){
@@ -326,6 +330,7 @@ async function tcLoadPosts(){
   const save=document.createElement('button');save.textContent=tcSavedPostIds.has(post.id)?'★ Saved':'☆ Save';save.onclick=()=>tcTogglePostSave(post.id,save);
   const share=document.createElement('button');share.textContent='↗ Share';share.onclick=()=>tcSharePost(post.id,post.body||'');
   actions.append(like,comment,share,save);
+  if(tcUser&&post.user_id!==tcUser.id){const report=document.createElement('button');report.type='button';report.textContent='⚑ Report';report.onclick=()=>tcReportContent('post',post.id,post.user_id);actions.append(report)}
   if(tcUser&&post.user_id===tcUser.id){
    const edit=document.createElement('button');edit.type='button';edit.textContent='✎ Edit';edit.onclick=()=>{let editor=el.querySelector('[data-edit-post]');if(editor){editor.remove();return}editor=document.createElement('form');editor.dataset.editPost='true';editor.style.cssText='display:flex;flex-direction:column;gap:8px;margin-top:10px';const input=document.createElement('textarea');input.required=true;input.maxLength=10000;input.value=post.body||'';input.rows=3;input.setAttribute('aria-label','Edit post');const saveEdit=document.createElement('button');saveEdit.type='submit';saveEdit.className='btn primary';saveEdit.textContent='Save changes';editor.append(input,saveEdit);editor.onsubmit=async e=>{e.preventDefault();const value=input.value.trim();if(!value)return;saveEdit.disabled=true;const {error:updateError}=await tcSupabase.from('posts').update({body:value}).eq('id',post.id).eq('user_id',tcUser.id);saveEdit.disabled=false;if(updateError){notify('Could not update post: '+updateError.message);return}post.body=value;body.textContent=value;editor.remove();notify('Post updated')};el.append(editor);input.focus()}; 
    const remove=document.createElement('button');remove.type='button';remove.textContent='🗑 Delete';remove.onclick=async()=>{if(!confirm('Delete this post? This cannot be undone.'))return;remove.disabled=true;const {error:deleteError}=await tcSupabase.from('posts').delete().eq('id',post.id).eq('user_id',tcUser.id);if(deleteError){remove.disabled=false;notify('Could not delete post: '+deleteError.message);return}el.remove();notify('Post deleted')};
