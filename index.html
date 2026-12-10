@@ -540,7 +540,7 @@ async function tcLoadPages(){
  root.innerHTML='<div class="friends-empty">Loading Pages…</div>';
  const {data,error}=await tcSupabase.from('pages').select('id,owner_id,name,username,category,bio,avatar_url,cover_url,created_at').order('created_at',{ascending:false}).limit(80);
  if(error){root.textContent=error.message;return}
- tcPagesCache=data||[];const ids=tcPagesCache.map(p=>p.id);let follows=[];
+ tcPagesCache=data||[];tcLoadMyPageInvitations();const ids=tcPagesCache.map(p=>p.id);let follows=[];
  if(ids.length){const r=await tcSupabase.from('page_followers').select('page_id,user_id').in('page_id',ids);if(r.error){root.textContent=r.error.message;return}follows=r.data||[]}
  const counts={};follows.forEach(x=>counts[x.page_id]=(counts[x.page_id]||0)+1);
  tcRenderPages(counts,new Set(follows.filter(x=>x.user_id===tcUser.id).map(x=>x.page_id)));
@@ -606,7 +606,7 @@ function tcOpenPage(id){tcActivePageId=id;const p=tcPagesCache.find(x=>x.id===id
  document.getElementById('tcPageDetailName').textContent=p.name;document.getElementById('tcPageDetailMeta').textContent='@'+p.username+' · '+p.category;document.getElementById('tcPageDetailBio').textContent=p.bio||'';
  const own=p.owner_id===tcUser.id;tcActivePageRole=own?'owner':null;document.getElementById('tcPageBrandingTools').hidden=!own;document.getElementById('tcPagePostComposer').hidden=!own;
  const team=document.createElement('section');team.className='panel';team.id='tcPageTeamPanel';team.hidden=!own;
- team.innerHTML='<div class="section-head"><div><h3 style="margin:0">Page access</h3><small class="friends-note">Invite people by their TC NOVA username and assign a role.</small></div></div><div class="page-comment-row"><input id="tcPageMemberUsername" maxlength="40" placeholder="Enter username"><select id="tcPageMemberRole"><option value="admin">Admin</option><option value="editor">Editor</option><option value="moderator">Moderator</option><option value="analyst">Analyst</option></select><button class="btn primary" onclick="tcAddPageMember()">Add</button></div><div id="tcPageTeamList"><div class="friends-empty">Loading team…</div></div>';
+ team.innerHTML='<div class="section-head"><div><h3 style="margin:0">Page access</h3><small class="friends-note">Manage your team and invite people to follow this Page.</small></div></div><div class="page-comment-row"><input id="tcPageMemberUsername" maxlength="40" placeholder="Username to add to team"><select id="tcPageMemberRole"><option value="admin">Admin</option><option value="editor">Editor</option><option value="moderator">Moderator</option><option value="analyst">Analyst</option></select><button class="btn primary" onclick="tcAddPageMember()">Add team member</button></div><div class="page-comment-row"><input id="tcPageInviteUsername" maxlength="40" placeholder="Username to invite to follow"><button class="btn secondary" onclick="tcInvitePagePerson()">Invite to follow</button></div><div id="tcPageTeamList"><div class="friends-empty">Loading team…</div></div>';
  root.querySelector('.page-detail').after(team);if(own)tcLoadPageTeam(id);else tcLoadActivePagePermissions(id);tcSetPageScheduleMinimum();tcLoadScheduledPagePosts(id);tcLoadPageMedia(id,'all');
  const insights=document.createElement('section');insights.className='panel';insights.id='tcPageInsightsPanel';insights.hidden=!own;
  insights.innerHTML='<div class="section-head"><div><h3 style="margin:0">Page Insights</h3><small class="friends-note">A quick view of your Page activity.</small></div><button class="btn secondary" onclick="tcLoadPageInsights(tcActivePageId)">Refresh</button></div><div id="tcPageInsightStats" class="page-post-actions"><span class="friends-empty">Loading insights…</span></div>';
@@ -653,7 +653,7 @@ async function tcLoadPageActivity(pageId){
  if(error){root.textContent=error.message;return}
  root.replaceChildren();
  if(!data?.length){root.innerHTML='<div class="friends-empty">No Page activity recorded yet.</div>';return}
- const labels={post_published:'Post published',post_deleted:'Post deleted',post_updated:'Post updated',post_scheduled:'Post scheduled',post_schedule_updated:'Schedule updated',post_schedule_removed:'Scheduled post removed',scheduled_post_published:'Scheduled post published',scheduled_post_cancelled:'Scheduled post cancelled',scheduled_post_failed:'Scheduled post failed',new_follower:'New follower',follower_removed:'Follower removed',team_member_added:'Team member added',team_member_removed:'Team member removed',team_role_changed:'Team role changed'};
+ const labels={post_published:'Post published',post_deleted:'Post deleted',post_updated:'Post updated',post_scheduled:'Post scheduled',post_schedule_updated:'Schedule updated',post_schedule_removed:'Scheduled post removed',scheduled_post_published:'Scheduled post published',scheduled_post_cancelled:'Scheduled post cancelled',scheduled_post_failed:'Scheduled post failed',new_follower:'New follower',follower_removed:'Follower removed',team_member_added:'Team member added',team_member_removed:'Team member removed',team_role_changed:'Team role changed',page_invitation_sent:'Page invitation sent',page_invitation_accepted:'Page invitation accepted',page_invitation_declined:'Page invitation declined',page_invitation_cancelled:'Page invitation cancelled'};
  data.forEach(item=>{
   const row=document.createElement('div');row.className='notification-row';
   const icon=document.createElement('div');icon.className='notification-avatar';icon.textContent=item.action.includes('scheduled')||item.action.includes('schedule')?'🗓️':item.action.startsWith('post')?'📝':item.action.includes('follower')?'👥':'🛡️';
@@ -663,6 +663,27 @@ async function tcLoadPageActivity(pageId){
   const time=document.createElement('small');time.textContent=new Date(item.created_at).toLocaleString();
   copy.append(title,detail,time);row.append(icon,copy);root.append(row);
  });
+}
+async function tcInvitePagePerson(){
+ const page=tcPagesCache.find(x=>x.id===tcActivePageId);if(!page||!['owner','admin','editor'].includes(tcActivePageRole)){notify('You do not have permission to invite people');return}
+ const input=document.getElementById('tcPageInviteUsername');const username=(input?.value||'').trim().replace(/^@/,'').toLowerCase();
+ if(username.length<3){notify('Enter a valid username');return}
+ const {data:user,error}=await tcSupabase.from('profiles').select('id,username').eq('username',username).maybeSingle();
+ if(error){notify(error.message);return}if(!user){notify('No TC NOVA user found');return}if(user.id===tcUser.id){notify('You already manage this Page');return}
+ const {data:follow}=await tcSupabase.from('page_followers').select('user_id').eq('page_id',tcActivePageId).eq('user_id',user.id).maybeSingle();
+ if(follow){notify('This person already follows the Page');return}
+ const {error:inviteError}=await tcSupabase.from('page_invitations').upsert({page_id:tcActivePageId,invited_user_id:user.id,invited_by:tcUser.id,status:'pending',responded_at:null},{onConflict:'page_id,invited_user_id'});
+ if(inviteError){notify(inviteError.message);return}input.value='';notify('Page invitation sent');
+}
+async function tcLoadMyPageInvitations(){
+ const root=document.getElementById('tcPagesContent');if(!root||!tcUser)return;
+ const {data,error}=await tcSupabase.from('page_invitations').select('id,page_id,invited_by,created_at').eq('invited_user_id',tcUser.id).eq('status','pending').order('created_at',{ascending:false}).limit(30);
+ if(error){console.warn('Page invitations:',error.message);return}
+ let panel=document.getElementById('tcMyPageInvitations');if(!panel){panel=document.createElement('section');panel.id='tcMyPageInvitations';panel.className='panel';root.prepend(panel)}
+ panel.replaceChildren();const heading=document.createElement('h3');heading.textContent='Page invitations';panel.append(heading);
+ if(!data?.length){const empty=document.createElement('div');empty.className='friends-empty';empty.textContent='No pending Page invitations.';panel.append(empty);return}
+ const pageIds=[...new Set(data.map(x=>x.page_id))];const {data:pages}=await tcSupabase.from('pages').select('id,name,username').in('id',pageIds);const byId=new Map((pages||[]).map(p=>[p.id,p]));
+ data.forEach(inv=>{const page=byId.get(inv.page_id);if(!page)return;const row=document.createElement('div');row.className='page-post-actions';const label=document.createElement('span');label.textContent=page.name+' · @'+page.username;const accept=document.createElement('button');accept.className='btn primary';accept.textContent='Accept';accept.onclick=async()=>{const {error}=await tcSupabase.rpc('tc_nova_accept_page_invitation',{p_invitation_id:inv.id});if(error){notify(error.message);return}notify('You are now following '+page.name);tcLoadMyPageInvitations();tcLoadPages()};const decline=document.createElement('button');decline.className='btn secondary';decline.textContent='Decline';decline.onclick=async()=>{const {error}=await tcSupabase.from('page_invitations').update({status:'declined',responded_at:new Date().toISOString()}).eq('id',inv.id);if(error){notify(error.message);return}notify('Invitation declined');tcLoadMyPageInvitations()};row.append(label,accept,decline);panel.append(row)});
 }
 async function tcLoadPageTeam(pageId){
  const root=document.getElementById('tcPageTeamList');if(!root)return;
