@@ -132,15 +132,17 @@ async function tcOpenMemberProfile(memberId){
  if(!tcUser){openAuth();notify('Sign in to view member profiles');return}
  const center=document.querySelector('.center');if(!center)return;
  center.innerHTML='<section class="panel profile-view"><button class="btn secondary" onclick="tcShowSection(\'Friends\')">← Back to Friends</button><div class="friends-empty">Loading member profile…</div></section>';
- const [{data:p,error},{data:posts,error:postError},{count:followerCount,error:followerError},{count:followingCount,error:followingError},{data:followRow,error:followError}]=await Promise.all([
+ const [{data:p,error},{data:posts,error:postError},{count:followerCount,error:followerError},{count:followingCount,error:followingError},{data:followRow,error:followError},{data:blockRow,error:blockError}]=await Promise.all([
   tcSupabase.from('profiles').select('id,display_name,username,bio,website,avatar_url,cover_url').eq('id',memberId).maybeSingle(),
   tcSupabase.from('posts').select('id,body,created_at').eq('user_id',memberId).order('created_at',{ascending:false}).limit(30),
   tcSupabase.from('user_follows').select('id',{count:'exact',head:true}).eq('following_id',memberId),
   tcSupabase.from('user_follows').select('id',{count:'exact',head:true}).eq('follower_id',memberId),
-  tcSupabase.from('user_follows').select('id').eq('follower_id',tcUser.id).eq('following_id',memberId).maybeSingle()
+  tcSupabase.from('user_follows').select('id').eq('follower_id',tcUser.id).eq('following_id',memberId).maybeSingle(),
+  tcSupabase.from('user_blocks').select('id').eq('blocker_id',tcUser.id).eq('blocked_id',memberId).maybeSingle()
  ]);
  if(error||!p){center.querySelector('.profile-view').innerHTML='<p>Profile could not be found or is unavailable.</p><button class="btn secondary" onclick="tcShowSection(\'Friends\')">Back</button>';return}
- if(followerError||followingError||followError)console.warn('Follow data:',followerError?.message||followingError?.message||followError?.message);
+ if(followerError||followingError||followError||blockError)console.warn('Member relationship data:',followerError?.message||followingError?.message||followError?.message||blockError?.message);
+ if(blockRow){center.innerHTML='<section class="panel profile-view"><p>You have blocked this member.</p><button class="btn secondary" onclick="tcToggleMemberBlock(\''+memberId+'\',true)">Unblock member</button><button class="btn secondary" onclick="tcShowSection(\'Friends\')">Back to Friends</button></section>';return}
  const section=document.createElement('section');section.className='panel profile-view';
  const back=document.createElement('button');back.className='btn secondary';back.textContent='← Back to Friends';back.onclick=()=>tcShowSection('Friends');
  const cover=document.createElement('div');cover.className='profile-cover';cover.style.backgroundImage=p.cover_url?'url('+JSON.stringify(p.cover_url)+')':'linear-gradient(120deg,#123b83,#5a91d8)';
@@ -152,12 +154,35 @@ async function tcOpenMemberProfile(memberId){
  const stats=document.createElement('div');stats.className='friends-toolbar';[['Followers',followerCount||0,'followers'],['Following',followingCount||0,'following']].forEach(([label,count,kind])=>{const b=document.createElement('button');b.className='btn secondary';b.type='button';b.textContent=count+' '+label;b.onclick=()=>tcLoadFollowList(memberId,kind,stats);stats.append(b)});
  const followButton=document.createElement('button');followButton.className='btn '+(followRow?'secondary':'primary');followButton.textContent=followRow?'Following':'Follow';followButton.onclick=()=>tcToggleFollow(memberId,followButton);
  details.append(h,username,bio,stats,followButton);
+ const blockButton=document.createElement('button');blockButton.className='btn secondary';blockButton.textContent='Block member';blockButton.onclick=()=>tcToggleMemberBlock(memberId,false);details.append(blockButton);
+ const reportButton=document.createElement('button');reportButton.className='btn secondary';reportButton.textContent='Report profile';reportButton.onclick=()=>tcReportMember(memberId);details.append(reportButton);
  if(p.website){const a=document.createElement('a');a.href=p.website;a.target='_blank';a.rel='noopener';a.textContent='Website';details.append(a)}
  const title=document.createElement('h3');title.textContent='Posts';section.append(back,cover,avatar,details,title);
  if(postError){const msg=document.createElement('p');msg.textContent='Could not load posts.';section.append(msg)}
  else if(!posts?.length){const empty=document.createElement('p');empty.className='friends-empty';empty.textContent='No public posts yet.';section.append(empty)}
  else posts.forEach(post=>{const card=document.createElement('article');card.className='panel post';const body=document.createElement('p');body.textContent=post.body||'';const time=document.createElement('small');time.textContent=new Date(post.created_at).toLocaleString();card.append(body,time);section.append(card)});
  center.replaceChildren(section)
+}
+async function tcToggleMemberBlock(memberId,unblock=false){
+ if(!tcUser||!memberId||memberId===tcUser.id)return;
+ if(!unblock&&!confirm('Block this member? You can unblock them later from their profile.'))return;
+ const result=unblock
+  ?await tcSupabase.from('user_blocks').delete().eq('blocker_id',tcUser.id).eq('blocked_id',memberId)
+  :await tcSupabase.from('user_blocks').insert({blocker_id:tcUser.id,blocked_id:memberId});
+ if(result.error){notify(result.error.message);return}
+ notify(unblock?'Member unblocked':'Member blocked');tcShowSection('Friends');
+}
+async function tcReportMember(memberId){
+ if(!tcUser||!memberId)return;
+ const reason=prompt('Why are you reporting this profile? Enter one: spam, harassment, hate, violence, nudity, scam, fake_account, other','spam');
+ if(reason===null)return;
+ const allowed=['spam','harassment','hate','violence','nudity','scam','fake_account','other'];
+ const normalized=reason.trim().toLowerCase().replaceAll(' ','_');
+ if(!allowed.includes(normalized)){notify('Choose a valid report reason');return}
+ const details=prompt('Add details (optional, up to 2000 characters)','')||'';
+ if(details.length>2000){notify('Details are too long');return}
+ const {error}=await tcSupabase.from('content_reports').insert({reporter_id:tcUser.id,reported_user_id:memberId,content_type:'user',reason:normalized,details});
+ if(error){notify(error.message);return}notify('Report submitted for review');
 }
 async function tcLoadFollowList(userId,kind,container){
  if(!userId||!container)return;
