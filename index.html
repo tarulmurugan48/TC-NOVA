@@ -614,6 +614,9 @@ function tcOpenPage(id){tcActivePageId=id;const p=tcPagesCache.find(x=>x.id===id
  const activity=document.createElement('section');activity.className='panel';activity.id='tcPageActivityPanel';activity.hidden=!own;
  activity.innerHTML='<div class="section-head"><div><h3 style="margin:0">Page Activity History</h3><small class="friends-note">Recent changes made on this Page.</small></div><button class="btn secondary" onclick="tcLoadPageActivity(tcActivePageId)">Refresh</button></div><div id="tcPageActivityList"><div class="friends-empty">Loading activity…</div></div>';
  insights.after(activity);if(own)tcLoadPageActivity(id);
+ const reviews=document.createElement('section');reviews.className='panel';reviews.id='tcPageReviewsPanel';
+ reviews.innerHTML='<div class="section-head"><div><h3 style="margin:0">Reviews & Recommendations</h3><small class="friends-note">Share your experience with this Page.</small></div><span id="tcPageReviewAverage" class="page-card-meta">Loading rating…</span></div><div id="tcPageReviewForm" class="page-post-compose"><label for="tcPageReviewRating">Your rating</label><select id="tcPageReviewRating"><option value="5">★★★★★ Excellent</option><option value="4">★★★★☆ Very good</option><option value="3">★★★☆☆ Good</option><option value="2">★★☆☆☆ Fair</option><option value="1">★☆☆☆☆ Poor</option></select><textarea id="tcPageReviewText" maxlength="3000" placeholder="Write a review (optional)…"></textarea><button class="btn primary" onclick="tcSubmitPageReview()">Post review</button></div><div id="tcPageReviewList"><div class="friends-empty">Loading reviews…</div></div>';
+ activity.after(reviews);tcLoadPageReviews(id);
  if(!own){const b=document.getElementById('tcPageFollowButton');b.textContent='Follow';tcSyncPageFollowButton(id)}
  tcLoadPagePosts(id);
 }
@@ -645,6 +648,42 @@ async function tcLoadPageInsights(pageId){
  const stats=[['Followers',followers.count||0],['New followers · 7 days',week.count||0],['Posts',posts.count||0],['Reactions',reactions.count||0],['Comments',comments.count||0]];
  root.replaceChildren();
  stats.forEach(([label,value])=>{const card=document.createElement('div');card.className='page-card-meta';card.style.cssText='padding:12px;border:1px solid var(--line);border-radius:12px;min-width:110px';const strong=document.createElement('strong');strong.textContent=Number(value).toLocaleString();strong.style.display='block';strong.style.fontSize='1.25rem';const caption=document.createElement('small');caption.textContent=label;card.append(strong,caption);root.append(card)});
+}
+async function tcSubmitPageReview(){
+ if(!tcUser){openAuth();return}
+ if(!tcActivePageId)return;
+ const rating=Number(document.getElementById('tcPageReviewRating')?.value||5);
+ const review=(document.getElementById('tcPageReviewText')?.value||'').trim();
+ if(!Number.isInteger(rating)||rating<1||rating>5||review.length>3000){notify('Check your rating and review');return}
+ const {error}=await tcSupabase.from('page_reviews').upsert({page_id:tcActivePageId,user_id:tcUser.id,rating,review,updated_at:new Date().toISOString()},{onConflict:'page_id,user_id'});
+ if(error){notify(error.message);return}
+ document.getElementById('tcPageReviewText').value='';notify('Your review was saved');await tcLoadPageReviews(tcActivePageId);
+}
+async function tcLoadPageReviews(pageId){
+ const root=document.getElementById('tcPageReviewList');if(!root)return;
+ root.innerHTML='<div class="friends-empty">Loading reviews…</div>';
+ const {data,error}=await tcSupabase.from('page_reviews').select('id,user_id,rating,review,owner_response,created_at,updated_at').eq('page_id',pageId).order('created_at',{ascending:false}).limit(100);
+ if(error){root.textContent=error.message;return}
+ const rows=data||[],avg=rows.length?rows.reduce((sum,x)=>sum+x.rating,0)/rows.length:0;
+ const summary=document.getElementById('tcPageReviewAverage');if(summary)summary.textContent=rows.length?(avg.toFixed(1)+' / 5 · '+rows.length+' review'+(rows.length===1?'':'s')):'No reviews yet';
+ root.replaceChildren();
+ if(!rows.length){const e=document.createElement('div');e.className='friends-empty';e.textContent='Be the first to review this Page.';root.append(e);return}
+ const ids=[...new Set(rows.map(x=>x.user_id))];const {data:profiles}=await tcSupabase.from('profiles').select('id,username,display_name,avatar_url').in('id',ids);
+ const byId=new Map((profiles||[]).map(p=>[p.id,p]));
+ const canRespond=['owner','admin'].includes(tcActivePageRole);
+ rows.forEach(item=>{
+  const card=document.createElement('article');card.className='page-post-card';
+  const profile=byId.get(item.user_id)||{};const head=document.createElement('div');head.className='page-post-actions';
+  const who=document.createElement('strong');who.textContent=profile.display_name||profile.username||'TC NOVA member';
+  const stars=document.createElement('span');stars.textContent='★'.repeat(item.rating)+'☆'.repeat(5-item.rating);stars.setAttribute('aria-label',item.rating+' out of 5 stars');
+  head.append(who,stars);const date=document.createElement('small');date.className='friends-note';date.textContent=new Date(item.created_at).toLocaleDateString();
+  const body=document.createElement('p');body.textContent=item.review||'No written comment.';
+  card.append(head,date,body);
+  if(item.owner_response){const response=document.createElement('div');response.className='page-comment';const label=document.createElement('strong');label.textContent='Page response';const txt=document.createElement('p');txt.textContent=item.owner_response;response.append(label,txt);card.append(response)}
+  if(canRespond){const input=document.createElement('textarea');input.maxLength=3000;input.placeholder=item.owner_response?'Update your Page response…':'Reply as this Page…';input.value=item.owner_response||'';input.setAttribute('aria-label','Page response');const btn=document.createElement('button');btn.className='btn secondary';btn.textContent='Save response';btn.onclick=async()=>{const value=input.value.trim();if(!value){notify('Write a response first');return}const {error}=await tcSupabase.from('page_reviews').update({owner_response:value,responded_by:tcUser.id}).eq('id',item.id);if(error){notify(error.message);return}notify('Page response saved');await tcLoadPageReviews(pageId)};card.append(input,btn)}
+  if(item.user_id===tcUser.id){const edit=document.createElement('button');edit.className='btn secondary';edit.textContent='Edit my review';edit.onclick=()=>{document.getElementById('tcPageReviewRating').value=String(item.rating);document.getElementById('tcPageReviewText').value=item.review||'';document.getElementById('tcPageReviewText').focus()};card.append(edit)}
+  root.append(card);
+ });
 }
 async function tcLoadPageActivity(pageId){
  const root=document.getElementById('tcPageActivityList');if(!root)return;
