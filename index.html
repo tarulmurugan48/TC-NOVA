@@ -600,13 +600,13 @@ async function tcSavePageDetails(id,name,bio,username){
 
 let tcActivePageId=null,tcActivePageRole=null;
 function tcOpenPage(id){tcActivePageId=id;const p=tcPagesCache.find(x=>x.id===id);if(!p)return;const root=document.getElementById('tcPagesContent');if(!root)return;
- root.innerHTML='<button class="btn secondary" onclick="tcLoadPages()">← Back to Pages</button><section class="page-detail"><div id="tcPageCover" class="page-detail-cover"></div><div class="page-detail-head"><img id="tcPageAvatar" class="page-detail-avatar" alt="Page profile photo"><div style="flex:1;min-width:150px"><h2 id="tcPageDetailName" style="margin:0"></h2><small id="tcPageDetailMeta"></small><p id="tcPageDetailBio" style="margin:6px 0"></p></div><button id="tcPageFollowButton" class="btn primary" onclick="tcTogglePageFollowFromDetail()">Follow</button></div><div class="page-branding-tools" id="tcPageBrandingTools" hidden><label class="btn secondary">Profile photo<input type="file" accept="image/jpeg,image/png,image/webp" hidden onchange="tcUploadPageBranding(\'avatar\',this)"></label><label class="btn secondary">Cover photo<input type="file" accept="image/jpeg,image/png,image/webp" hidden onchange="tcUploadPageBranding(\'cover\',this)"></label><button class="btn secondary" onclick="tcEditPage(tcActivePageId)">Edit details</button></div></section><div id="tcPagePostComposer" class="page-post-compose" hidden><b>Create a Page post</b><textarea id="tcPagePostBody" maxlength="10000" placeholder="Write something for your followers…"></textarea><div class="page-actions"><button class="btn primary" onclick="tcCreatePagePost()">Publish post</button></div></div><h3>Page posts</h3><div id="tcPagePostsFeed"><div class="friends-empty">Loading posts…</div></div>';
+ root.innerHTML='<button class="btn secondary" onclick="tcLoadPages()">← Back to Pages</button><section class="page-detail"><div id="tcPageCover" class="page-detail-cover"></div><div class="page-detail-head"><img id="tcPageAvatar" class="page-detail-avatar" alt="Page profile photo"><div style="flex:1;min-width:150px"><h2 id="tcPageDetailName" style="margin:0"></h2><small id="tcPageDetailMeta"></small><p id="tcPageDetailBio" style="margin:6px 0"></p></div><button id="tcPageFollowButton" class="btn primary" onclick="tcTogglePageFollowFromDetail()">Follow</button></div><div class="page-branding-tools" id="tcPageBrandingTools" hidden><label class="btn secondary">Profile photo<input type="file" accept="image/jpeg,image/png,image/webp" hidden onchange="tcUploadPageBranding(\'avatar\',this)"></label><label class="btn secondary">Cover photo<input type="file" accept="image/jpeg,image/png,image/webp" hidden onchange="tcUploadPageBranding(\'cover\',this)"></label><button class="btn secondary" onclick="tcEditPage(tcActivePageId)">Edit details</button></div></section><div id="tcPagePostComposer" class="page-post-compose" hidden><b>Create a Page post</b><textarea id="tcPagePostBody" maxlength="10000" placeholder="Write something for your followers…"></textarea><div class="page-actions"><button class="btn primary" onclick="tcCreatePagePost()">Publish now</button><input id="tcPageScheduleAt" type="datetime-local" aria-label="Schedule post date and time"><button class="btn secondary" onclick="tcSchedulePagePost()">Schedule post</button></div></div><section id="tcPageScheduledPanel" class="panel" hidden><div class="section-head"><div><h3 style="margin:0">Scheduled posts</h3><small class="friends-note">Posts publish automatically at the selected time.</small></div><button class="btn secondary" onclick="tcLoadScheduledPagePosts(tcActivePageId)">Refresh</button></div><div id="tcPageScheduledList"><div class="friends-empty">Loading scheduled posts…</div></div></section><h3>Page posts</h3><div id="tcPagePostsFeed"><div class="friends-empty">Loading posts…</div></div>';
  const cover=document.getElementById('tcPageCover');if(p.cover_url)cover.style.backgroundImage='url("'+p.cover_url+'")';const avatar=document.getElementById('tcPageAvatar');if(p.avatar_url)avatar.src=p.avatar_url;else avatar.style.display='none';
  document.getElementById('tcPageDetailName').textContent=p.name;document.getElementById('tcPageDetailMeta').textContent='@'+p.username+' · '+p.category;document.getElementById('tcPageDetailBio').textContent=p.bio||'';
  const own=p.owner_id===tcUser.id;tcActivePageRole=own?'owner':null;document.getElementById('tcPageBrandingTools').hidden=!own;document.getElementById('tcPagePostComposer').hidden=!own;
  const team=document.createElement('section');team.className='panel';team.id='tcPageTeamPanel';team.hidden=!own;
  team.innerHTML='<div class="section-head"><div><h3 style="margin:0">Page access</h3><small class="friends-note">Invite people by their TC NOVA username and assign a role.</small></div></div><div class="page-comment-row"><input id="tcPageMemberUsername" maxlength="40" placeholder="Enter username"><select id="tcPageMemberRole"><option value="admin">Admin</option><option value="editor">Editor</option><option value="moderator">Moderator</option><option value="analyst">Analyst</option></select><button class="btn primary" onclick="tcAddPageMember()">Add</button></div><div id="tcPageTeamList"><div class="friends-empty">Loading team…</div></div>';
- root.querySelector('.page-detail').after(team);if(own)tcLoadPageTeam(id);else tcLoadActivePagePermissions(id);
+ root.querySelector('.page-detail').after(team);if(own)tcLoadPageTeam(id);else tcLoadActivePagePermissions(id);tcSetPageScheduleMinimum();tcLoadScheduledPagePosts(id);
  const insights=document.createElement('section');insights.className='panel';insights.id='tcPageInsightsPanel';insights.hidden=!own;
  insights.innerHTML='<div class="section-head"><div><h3 style="margin:0">Page Insights</h3><small class="friends-note">A quick view of your Page activity.</small></div><button class="btn secondary" onclick="tcLoadPageInsights(tcActivePageId)">Refresh</button></div><div id="tcPageInsightStats" class="page-post-actions"><span class="friends-empty">Loading insights…</span></div>';
  team.after(insights);if(own)tcLoadPageInsights(id);
@@ -717,6 +717,60 @@ async function tcUploadPageBranding(kind,input){
  const field=kind==='avatar'?'avatar_url':'cover_url';const upd=await tcSupabase.from('pages').update({[field]:data.publicUrl,updated_at:new Date().toISOString()}).eq('id',tcActivePageId).eq('owner_id',tcUser.id);
  if(upd.error){await tcSupabase.storage.from('tc-nova-media').remove([path]);notify(upd.error.message);input.value='';return}
  notify('Page '+(kind==='avatar'?'profile photo':'cover photo')+' updated');await tcLoadPages();tcOpenPage(tcActivePageId);
+}
+function tcSetPageScheduleMinimum(){
+ const input=document.getElementById('tcPageScheduleAt');if(!input)return;
+ const d=new Date(Date.now()+5*60*1000);d.setMinutes(d.getMinutes()-d.getTimezoneOffset());
+ input.min=d.toISOString().slice(0,16);
+}
+async function tcSchedulePagePost(){
+ if(!tcUser||!tcActivePageId)return;
+ const body=document.getElementById('tcPagePostBody')?.value.trim()||'';
+ const value=document.getElementById('tcPageScheduleAt')?.value||'';
+ if(!body){notify('Write a post before scheduling');return}
+ if(!value){notify('Choose a date and time for the post');return}
+ const publishAt=new Date(value);
+ if(Number.isNaN(publishAt.getTime())||publishAt.getTime()<Date.now()+60*1000){notify('Choose a time at least one minute in the future');return}
+ const {error}=await tcSupabase.from('page_scheduled_posts').insert({page_id:tcActivePageId,author_id:tcUser.id,body,publish_at:publishAt.toISOString()});
+ if(error){notify(error.message);return}
+ document.getElementById('tcPagePostBody').value='';document.getElementById('tcPageScheduleAt').value='';
+ notify('Post scheduled successfully');await tcLoadScheduledPagePosts(tcActivePageId);
+}
+async function tcLoadScheduledPagePosts(pageId){
+ const panel=document.getElementById('tcPageScheduledPanel'),root=document.getElementById('tcPageScheduledList');if(!panel||!root)return;
+ panel.hidden=!['owner','admin','editor'].includes(tcActivePageRole);if(panel.hidden)return;
+ root.innerHTML='<div class="friends-empty">Loading scheduled posts…</div>';
+ const {data,error}=await tcSupabase.from('page_scheduled_posts').select('id,body,publish_at,status').eq('page_id',pageId).in('status',['scheduled','failed']).order('publish_at',{ascending:true}).limit(30);
+ if(error){root.textContent=error.message;return}
+ root.replaceChildren();
+ if(!data?.length){root.innerHTML='<div class="friends-empty">No scheduled posts.</div>';return}
+ data.forEach(item=>{
+  const row=document.createElement('article');row.className='page-post-card';
+  const body=document.createElement('p');body.textContent=item.body;
+  const meta=document.createElement('small');meta.textContent=(item.status==='failed'?'Needs attention · ':'Scheduled for ')+new Date(item.publish_at).toLocaleString();
+  row.append(body,meta);
+  if(item.status==='scheduled'){
+   const actions=document.createElement('div');actions.className='page-post-actions';
+   const publish=document.createElement('button');publish.className='btn primary';publish.textContent='Publish now';publish.onclick=()=>tcPublishScheduledPagePost(item.id,item.body,pageId);
+   const cancel=document.createElement('button');cancel.className='btn secondary';cancel.textContent='Cancel';cancel.onclick=()=>tcCancelScheduledPagePost(item.id,pageId);
+   actions.append(publish,cancel);row.append(actions);
+  }else if(item.error_message){const err=document.createElement('small');err.textContent=item.error_message;row.append(err)}
+  root.append(row);
+ });
+}
+async function tcPublishScheduledPagePost(id,body,pageId){
+ if(!confirm('Publish this scheduled post now?'))return;
+ const {data,error}=await tcSupabase.from('page_scheduled_posts').select('id,author_id,body,image_url').eq('id',id).eq('status','scheduled').single();
+ if(error||!data){notify(error?.message||'Scheduled post not found');return}
+ const inserted=await tcSupabase.from('page_posts').insert({page_id:pageId,author_id:data.author_id,body:data.body,image_url:data.image_url});
+ if(inserted.error){notify(inserted.error.message);return}
+ const updated=await tcSupabase.from('page_scheduled_posts').update({status:'published',updated_at:new Date().toISOString()}).eq('id',id).eq('status','scheduled');
+ if(updated.error){notify('Post published, but schedule status needs refresh: '+updated.error.message);return}
+ notify('Scheduled post published');await Promise.all([tcLoadScheduledPagePosts(pageId),tcLoadPagePosts(pageId)]);
+}
+async function tcCancelScheduledPagePost(id,pageId){
+ const {error}=await tcSupabase.from('page_scheduled_posts').update({status:'cancelled',updated_at:new Date().toISOString()}).eq('id',id).eq('status','scheduled');
+ if(error){notify(error.message);return}notify('Scheduled post cancelled');await tcLoadScheduledPagePosts(pageId);
 }
 async function tcCreatePagePost(){
  const body=document.getElementById('tcPagePostBody')?.value.trim()||'';if(!body){notify('Write something before publishing');return}
