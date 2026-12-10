@@ -540,10 +540,10 @@ async function tcLoadPages(){
  root.innerHTML='<div class="friends-empty">Loading Pages…</div>';
  const {data,error}=await tcSupabase.from('pages').select('id,owner_id,name,username,category,bio,avatar_url,cover_url,created_at').order('created_at',{ascending:false}).limit(80);
  if(error){root.textContent=error.message;return}
- tcPagesCache=data||[];tcLoadMyPageInvitations();const ids=tcPagesCache.map(p=>p.id);let follows=[];
+ tcPagesCache=data||[];const ids=tcPagesCache.map(p=>p.id);let follows=[];
  if(ids.length){const r=await tcSupabase.from('page_followers').select('page_id,user_id').in('page_id',ids);if(r.error){root.textContent=r.error.message;return}follows=r.data||[]}
  const counts={};follows.forEach(x=>counts[x.page_id]=(counts[x.page_id]||0)+1);
- tcRenderPages(counts,new Set(follows.filter(x=>x.user_id===tcUser.id).map(x=>x.page_id)));
+ tcRenderPages(counts,new Set(follows.filter(x=>x.user_id===tcUser.id).map(x=>x.page_id)));tcLoadMyPageInvitations();
 }
 function tcRenderPages(counts={},following=new Set()){
  const root=document.getElementById('tcPagesContent');if(!root)return;root.replaceChildren();
