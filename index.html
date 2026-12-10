@@ -598,21 +598,28 @@ async function tcSavePageDetails(id,name,bio,username){
 }
 
 
-let tcActivePageId=null;
+let tcActivePageId=null,tcActivePageRole=null;
 function tcOpenPage(id){tcActivePageId=id;const p=tcPagesCache.find(x=>x.id===id);if(!p)return;const root=document.getElementById('tcPagesContent');if(!root)return;
  root.innerHTML='<button class="btn secondary" onclick="tcLoadPages()">← Back to Pages</button><section class="page-detail"><div id="tcPageCover" class="page-detail-cover"></div><div class="page-detail-head"><img id="tcPageAvatar" class="page-detail-avatar" alt="Page profile photo"><div style="flex:1;min-width:150px"><h2 id="tcPageDetailName" style="margin:0"></h2><small id="tcPageDetailMeta"></small><p id="tcPageDetailBio" style="margin:6px 0"></p></div><button id="tcPageFollowButton" class="btn primary" onclick="tcTogglePageFollowFromDetail()">Follow</button></div><div class="page-branding-tools" id="tcPageBrandingTools" hidden><label class="btn secondary">Profile photo<input type="file" accept="image/jpeg,image/png,image/webp" hidden onchange="tcUploadPageBranding(\'avatar\',this)"></label><label class="btn secondary">Cover photo<input type="file" accept="image/jpeg,image/png,image/webp" hidden onchange="tcUploadPageBranding(\'cover\',this)"></label><button class="btn secondary" onclick="tcEditPage(tcActivePageId)">Edit details</button></div></section><div id="tcPagePostComposer" class="page-post-compose" hidden><b>Create a Page post</b><textarea id="tcPagePostBody" maxlength="10000" placeholder="Write something for your followers…"></textarea><div class="page-actions"><button class="btn primary" onclick="tcCreatePagePost()">Publish post</button></div></div><h3>Page posts</h3><div id="tcPagePostsFeed"><div class="friends-empty">Loading posts…</div></div>';
  const cover=document.getElementById('tcPageCover');if(p.cover_url)cover.style.backgroundImage='url("'+p.cover_url+'")';const avatar=document.getElementById('tcPageAvatar');if(p.avatar_url)avatar.src=p.avatar_url;else avatar.style.display='none';
  document.getElementById('tcPageDetailName').textContent=p.name;document.getElementById('tcPageDetailMeta').textContent='@'+p.username+' · '+p.category;document.getElementById('tcPageDetailBio').textContent=p.bio||'';
- const own=p.owner_id===tcUser.id;document.getElementById('tcPageBrandingTools').hidden=!own;document.getElementById('tcPagePostComposer').hidden=!own;
+ const own=p.owner_id===tcUser.id;tcActivePageRole=own?'owner':null;document.getElementById('tcPageBrandingTools').hidden=!own;document.getElementById('tcPagePostComposer').hidden=!own;
  const team=document.createElement('section');team.className='panel';team.id='tcPageTeamPanel';team.hidden=!own;
  team.innerHTML='<div class="section-head"><div><h3 style="margin:0">Page access</h3><small class="friends-note">Invite people by their TC NOVA username and assign a role.</small></div></div><div class="page-comment-row"><input id="tcPageMemberUsername" maxlength="40" placeholder="Enter username"><select id="tcPageMemberRole"><option value="admin">Admin</option><option value="editor">Editor</option><option value="moderator">Moderator</option><option value="analyst">Analyst</option></select><button class="btn primary" onclick="tcAddPageMember()">Add</button></div><div id="tcPageTeamList"><div class="friends-empty">Loading team…</div></div>';
- root.querySelector('.page-detail').after(team);if(own)tcLoadPageTeam(id);
+ root.querySelector('.page-detail').after(team);if(own)tcLoadPageTeam(id);else tcLoadActivePagePermissions(id);
  if(!own){const b=document.getElementById('tcPageFollowButton');b.textContent='Follow';tcSyncPageFollowButton(id)}
  tcLoadPagePosts(id);
 }
 async function tcSyncPageFollowButton(id){const b=document.getElementById('tcPageFollowButton');if(!b)return;const {data}=await tcSupabase.from('page_followers').select('page_id').eq('page_id',id).eq('user_id',tcUser.id).maybeSingle();b.textContent=data?'Following':'Follow';b.className='btn '+(data?'secondary':'primary')}
 async function tcTogglePageFollowFromDetail(){if(!tcActivePageId)return;await tcTogglePageFollow(tcActivePageId);await tcSyncPageFollowButton(tcActivePageId)}
 
+async function tcLoadActivePagePermissions(pageId){
+ const {data,error}=await tcSupabase.from('page_members').select('role').eq('page_id',pageId).eq('user_id',tcUser.id).maybeSingle();
+ if(error){console.warn('Page permissions:',error.message);return}
+ tcActivePageRole=data?.role||null;
+ const canPublish=['owner','admin','editor'].includes(tcActivePageRole);
+ const composer=document.getElementById('tcPagePostComposer');if(composer)composer.hidden=!canPublish;
+}
 async function tcLoadPageTeam(pageId){
  const root=document.getElementById('tcPageTeamList');if(!root)return;
  const {data,error}=await tcSupabase.from('page_members').select('user_id,role').eq('page_id',pageId).order('created_at');
@@ -684,7 +691,7 @@ async function tcLoadPagePosts(id){
   tcSupabase.from('page_post_comments').select('post_id').in('post_id',ids)
  ]);
  const reactionRows=reactions.data||[],commentRows=comments.data||[];
- const page=tcPagesCache.find(x=>x.id===id),canManage=!!page&&page.owner_id===tcUser.id;
+ const canManage=['owner','admin','editor'].includes(tcActivePageRole);
  for(const post of data){
   const card=document.createElement('article');card.className='page-post-card';
   const meta=document.createElement('small');meta.textContent='Page update · '+new Date(post.created_at).toLocaleString();
