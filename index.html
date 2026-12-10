@@ -631,21 +631,40 @@ async function tcLoadPagePosts(id){
  const {data,error}=await tcSupabase.from('page_posts').select('id,author_id,body,created_at').eq('page_id',id).order('created_at',{ascending:false}).limit(50);
  if(error){root.textContent=error.message;return}root.replaceChildren();
  if(!data?.length){const e=document.createElement('div');e.className='friends-empty';e.textContent='No posts yet. Share the first update on this Page.';root.append(e);return}
+ const ids=data.map(p=>p.id);
+ const [reactions,comments]=await Promise.all([
+  tcSupabase.from('page_post_reactions').select('post_id,user_id,reaction').in('post_id',ids),
+  tcSupabase.from('page_post_comments').select('post_id').in('post_id',ids)
+ ]);
+ const reactionRows=reactions.data||[],commentRows=comments.data||[];
+ const page=tcPagesCache.find(x=>x.id===id),canManage=!!page&&page.owner_id===tcUser.id;
  for(const post of data){
-  const card=document.createElement('article');card.className='page-post-card';const meta=document.createElement('small');meta.textContent='Page update · '+new Date(post.created_at).toLocaleString();
-  const body=document.createElement('p');body.textContent=post.body;const actions=document.createElement('div');actions.className='page-post-actions';
-  const like=document.createElement('button');like.className='btn secondary';like.textContent='👍 Like';like.onclick=()=>tcReactPagePost(post.id);
-  const commentCount=document.createElement('span');commentCount.className='page-card-meta';commentCount.textContent='Comments';
-  const comments=document.createElement('div');comments.className='page-comments';comments.id='tcPageComments-'+post.id;
+  const card=document.createElement('article');card.className='page-post-card';
+  const meta=document.createElement('small');meta.textContent='Page update · '+new Date(post.created_at).toLocaleString();
+  const body=document.createElement('p');body.textContent=post.body;
+  const postReactions=reactionRows.filter(x=>x.post_id===post.id),liked=postReactions.some(x=>x.user_id===tcUser.id);
+  const count=postReactions.length,commentsForPost=commentRows.filter(x=>x.post_id===post.id).length;
+  const actions=document.createElement('div');actions.className='page-post-actions';
+  const like=document.createElement('button');like.className='btn '+(liked?'primary':'secondary');like.textContent=(liked?'👍 Liked':'👍 Like')+' · '+count;like.onclick=()=>tcReactPagePost(post.id);
+  const commentCount=document.createElement('span');commentCount.className='page-card-meta';commentCount.textContent=commentsForPost+' comments';
+  actions.append(like,commentCount);
+  if(canManage){const del=document.createElement('button');del.className='btn secondary';del.textContent='Delete post';del.onclick=()=>tcDeletePagePost(post.id,id);actions.append(del)}
+  const commentsRoot=document.createElement('div');commentsRoot.className='page-comments';commentsRoot.id='tcPageComments-'+post.id;
   const row=document.createElement('div');row.className='page-comment-row';const input=document.createElement('input');input.maxLength=3000;input.placeholder='Write a comment…';const send=document.createElement('button');send.className='btn primary';send.textContent='Comment';send.onclick=()=>tcAddPageComment(post.id,input);
-  row.append(input,send);actions.append(like,commentCount);card.append(meta,body,actions,comments,row);root.append(card);tcLoadPageComments(post.id);
+  row.append(input,send);card.append(meta,body,actions,commentsRoot,row);root.append(card);tcLoadPageComments(post.id);
  }
 }
+async function tcDeletePagePost(postId,pageId){
+ if(!confirm('Delete this Page post?'))return;
+ const {error}=await tcSupabase.from('page_posts').delete().eq('id',postId);
+ if(error){notify(error.message);return}notify('Page post deleted');await tcLoadPagePosts(pageId);
+}
+
 async function tcReactPagePost(id){
  const old=await tcSupabase.from('page_post_reactions').select('reaction').eq('post_id',id).eq('user_id',tcUser.id).maybeSingle();
  if(old.error){notify(old.error.message);return}
  const result=old.data?await tcSupabase.from('page_post_reactions').delete().eq('post_id',id).eq('user_id',tcUser.id):await tcSupabase.from('page_post_reactions').insert({post_id:id,user_id:tcUser.id,reaction:'like'});
- if(result.error)notify(result.error.message);else notify(old.data?'Reaction removed':'Liked');
+ if(result.error)notify(result.error.message);else{notify(old.data?'Reaction removed':'Liked');if(tcActivePageId)await tcLoadPagePosts(tcActivePageId)}
 }
 async function tcAddPageComment(id,input){
  const body=input.value.trim();if(!body){notify('Write a comment first');return}
