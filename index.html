@@ -760,12 +760,9 @@ async function tcLoadScheduledPagePosts(pageId){
 }
 async function tcPublishScheduledPagePost(id,body,pageId){
  if(!confirm('Publish this scheduled post now?'))return;
- const {data,error}=await tcSupabase.from('page_scheduled_posts').select('id,author_id,body,image_url').eq('id',id).eq('status','scheduled').single();
- if(error||!data){notify(error?.message||'Scheduled post not found');return}
- const inserted=await tcSupabase.from('page_posts').insert({page_id:pageId,author_id:data.author_id,body:data.body,image_url:data.image_url});
- if(inserted.error){notify(inserted.error.message);return}
- const updated=await tcSupabase.from('page_scheduled_posts').update({status:'published',updated_at:new Date().toISOString()}).eq('id',id).eq('status','scheduled');
- if(updated.error){notify('Post published, but schedule status needs refresh: '+updated.error.message);return}
+ const {data,error}=await tcSupabase.rpc('tc_publish_scheduled_page_post',{p_id:id});
+ if(error){notify(error.message);return}
+ if(!data){notify('This scheduled post was already processed');await tcLoadScheduledPagePosts(pageId);return}
  notify('Scheduled post published');await Promise.all([tcLoadScheduledPagePosts(pageId),tcLoadPagePosts(pageId)]);
 }
 async function tcCancelScheduledPagePost(id,pageId){
