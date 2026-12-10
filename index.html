@@ -607,6 +607,9 @@ function tcOpenPage(id){tcActivePageId=id;const p=tcPagesCache.find(x=>x.id===id
  const team=document.createElement('section');team.className='panel';team.id='tcPageTeamPanel';team.hidden=!own;
  team.innerHTML='<div class="section-head"><div><h3 style="margin:0">Page access</h3><small class="friends-note">Invite people by their TC NOVA username and assign a role.</small></div></div><div class="page-comment-row"><input id="tcPageMemberUsername" maxlength="40" placeholder="Enter username"><select id="tcPageMemberRole"><option value="admin">Admin</option><option value="editor">Editor</option><option value="moderator">Moderator</option><option value="analyst">Analyst</option></select><button class="btn primary" onclick="tcAddPageMember()">Add</button></div><div id="tcPageTeamList"><div class="friends-empty">Loading team…</div></div>';
  root.querySelector('.page-detail').after(team);if(own)tcLoadPageTeam(id);else tcLoadActivePagePermissions(id);
+ const insights=document.createElement('section');insights.className='panel';insights.id='tcPageInsightsPanel';insights.hidden=!own;
+ insights.innerHTML='<div class="section-head"><div><h3 style="margin:0">Page Insights</h3><small class="friends-note">A quick view of your Page activity.</small></div><button class="btn secondary" onclick="tcLoadPageInsights(tcActivePageId)">Refresh</button></div><div id="tcPageInsightStats" class="page-post-actions"><span class="friends-empty">Loading insights…</span></div>';
+ team.after(insights);if(own)tcLoadPageInsights(id);
  if(!own){const b=document.getElementById('tcPageFollowButton');b.textContent='Follow';tcSyncPageFollowButton(id)}
  tcLoadPagePosts(id);
 }
@@ -618,7 +621,26 @@ async function tcLoadActivePagePermissions(pageId){
  if(error){console.warn('Page permissions:',error.message);return}
  tcActivePageRole=data?.role||null;
  const canPublish=['owner','admin','editor'].includes(tcActivePageRole);
- const composer=document.getElementById('tcPagePostComposer');if(composer)composer.hidden=!canPublish;
+ const composer=document.getElementById('tcPagePostComposer');if(composer)composer.hidden=!canPublish;await tcLoadPagePosts(pageId);
+}
+async function tcLoadPageInsights(pageId){
+ const root=document.getElementById('tcPageInsightStats');if(!root)return;
+ const since=new Date(Date.now()-7*24*60*60*1000).toISOString();
+ const [followers,week,posts]=await Promise.all([
+  tcSupabase.from('page_followers').select('user_id',{count:'exact',head:true}).eq('page_id',pageId),
+  tcSupabase.from('page_followers').select('user_id',{count:'exact',head:true}).eq('page_id',pageId).gte('created_at',since),
+  tcSupabase.from('page_posts').select('id',{count:'exact'}).eq('page_id',pageId)
+ ]);
+ const postIds=(posts.data||[]).map(x=>x.id);
+ const [reactions,comments]=postIds.length?await Promise.all([
+  tcSupabase.from('page_post_reactions').select('post_id',{count:'exact',head:true}).in('post_id',postIds),
+  tcSupabase.from('page_post_comments').select('id',{count:'exact',head:true}).in('post_id',postIds)
+ ]):[{count:0,error:null},{count:0,error:null}];
+ const err=[followers,week,posts,reactions,comments].find(x=>x.error);
+ if(err){root.textContent=err.error.message;return}
+ const stats=[['Followers',followers.count||0],['New followers · 7 days',week.count||0],['Posts',posts.count||0],['Reactions',reactions.count||0],['Comments',comments.count||0]];
+ root.replaceChildren();
+ stats.forEach(([label,value])=>{const card=document.createElement('div');card.className='page-card-meta';card.style.cssText='padding:12px;border:1px solid var(--line);border-radius:12px;min-width:110px';const strong=document.createElement('strong');strong.textContent=Number(value).toLocaleString();strong.style.display='block';strong.style.fontSize='1.25rem';const caption=document.createElement('small');caption.textContent=label;card.append(strong,caption);root.append(card)});
 }
 async function tcLoadPageTeam(pageId){
  const root=document.getElementById('tcPageTeamList');if(!root)return;
