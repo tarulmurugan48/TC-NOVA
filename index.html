@@ -604,11 +604,58 @@ function tcOpenPage(id){tcActivePageId=id;const p=tcPagesCache.find(x=>x.id===id
  const cover=document.getElementById('tcPageCover');if(p.cover_url)cover.style.backgroundImage='url("'+p.cover_url+'")';const avatar=document.getElementById('tcPageAvatar');if(p.avatar_url)avatar.src=p.avatar_url;else avatar.style.display='none';
  document.getElementById('tcPageDetailName').textContent=p.name;document.getElementById('tcPageDetailMeta').textContent='@'+p.username+' · '+p.category;document.getElementById('tcPageDetailBio').textContent=p.bio||'';
  const own=p.owner_id===tcUser.id;document.getElementById('tcPageBrandingTools').hidden=!own;document.getElementById('tcPagePostComposer').hidden=!own;
+ const team=document.createElement('section');team.className='panel';team.id='tcPageTeamPanel';team.hidden=!own;
+ team.innerHTML='<div class="section-head"><div><h3 style="margin:0">Page access</h3><small class="friends-note">Invite people by their TC NOVA username and assign a role.</small></div></div><div class="page-comment-row"><input id="tcPageMemberUsername" maxlength="40" placeholder="Enter username"><select id="tcPageMemberRole"><option value="admin">Admin</option><option value="editor">Editor</option><option value="moderator">Moderator</option><option value="analyst">Analyst</option></select><button class="btn primary" onclick="tcAddPageMember()">Add</button></div><div id="tcPageTeamList"><div class="friends-empty">Loading team…</div></div>';
+ root.querySelector('.page-detail').after(team);if(own)tcLoadPageTeam(id);
  if(!own){const b=document.getElementById('tcPageFollowButton');b.textContent='Follow';tcSyncPageFollowButton(id)}
  tcLoadPagePosts(id);
 }
 async function tcSyncPageFollowButton(id){const b=document.getElementById('tcPageFollowButton');if(!b)return;const {data}=await tcSupabase.from('page_followers').select('page_id').eq('page_id',id).eq('user_id',tcUser.id).maybeSingle();b.textContent=data?'Following':'Follow';b.className='btn '+(data?'secondary':'primary')}
 async function tcTogglePageFollowFromDetail(){if(!tcActivePageId)return;await tcTogglePageFollow(tcActivePageId);await tcSyncPageFollowButton(tcActivePageId)}
+
+async function tcLoadPageTeam(pageId){
+ const root=document.getElementById('tcPageTeamList');if(!root)return;
+ const {data,error}=await tcSupabase.from('page_members').select('user_id,role').eq('page_id',pageId).order('created_at');
+ if(error){root.textContent=error.message;return}
+ const ids=(data||[]).map(m=>m.user_id);
+ const prof=ids.length?await tcSupabase.from('profiles').select('id,username,display_name,avatar_url').in('id',ids):{data:[],error:null};
+ if(prof.error){root.textContent=prof.error.message;return}
+ const byId=new Map((prof.data||[]).map(p=>[p.id,p]));root.replaceChildren();
+ if(!data?.length){root.textContent='No team members yet.';return}
+ data.forEach(member=>{
+  const p=byId.get(member.user_id)||{},row=document.createElement('div');row.className='page-post-actions';
+  const label=document.createElement('span');label.className='page-card-meta';label.textContent=(p.display_name||p.username||'TC NOVA member')+' · '+member.role;
+  row.append(label);
+  if(member.user_id!==tcUser.id&&member.role!=='owner'){
+   const select=document.createElement('select');['admin','editor','moderator','analyst'].forEach(role=>{const o=document.createElement('option');o.value=role;o.textContent=role[0].toUpperCase()+role.slice(1);o.selected=role===member.role;select.append(o)});
+   select.onchange=()=>tcUpdatePageMemberRole(pageId,member.user_id,select.value);
+   const remove=document.createElement('button');remove.className='btn secondary';remove.textContent='Remove';remove.onclick=()=>tcRemovePageMember(pageId,member.user_id);
+   row.append(select,remove);
+  }
+  root.append(row);
+ });
+}
+async function tcAddPageMember(){
+ const page=tcPagesCache.find(x=>x.id===tcActivePageId);if(!page||page.owner_id!==tcUser.id)return;
+ const input=document.getElementById('tcPageMemberUsername'),role=document.getElementById('tcPageMemberRole');
+ const username=(input?.value||'').trim().replace(/^@/,'').toLowerCase();
+ if(username.length<3){notify('Enter a valid TC NOVA username');return}
+ const {data:user,error}=await tcSupabase.from('profiles').select('id,username').eq('username',username).maybeSingle();
+ if(error){notify(error.message);return}if(!user){notify('No TC NOVA user found with that username');return}
+ const {error:insertError}=await tcSupabase.from('page_members').insert({page_id:tcActivePageId,user_id:user.id,role:role.value});
+ if(insertError){notify(insertError.code==='23505'?'This person is already on the Page team':insertError.message);return}
+ input.value='';notify('Page team member added');await tcLoadPageTeam(tcActivePageId);
+}
+async function tcUpdatePageMemberRole(pageId,userId,role){
+ const {error}=await tcSupabase.from('page_members').update({role}).eq('page_id',pageId).eq('user_id',userId);
+ if(error){notify(error.message);return}notify('Page role updated');await tcLoadPageTeam(pageId);
+}
+async function tcRemovePageMember(pageId,userId){
+ if(!confirm('Remove this person from the Page team?'))return;
+ const {error}=await tcSupabase.from('page_members').delete().eq('page_id',pageId).eq('user_id',userId);
+ if(error){notify(error.message);return}notify('Page team member removed');await tcLoadPageTeam(pageId);
+}
+
 async function tcUploadPageBranding(kind,input){
  const file=input.files&&input.files[0];if(!file||!tcActivePageId)return;
  if(file.size>5*1024*1024){notify('Image must be 5 MB or smaller');input.value='';return}
