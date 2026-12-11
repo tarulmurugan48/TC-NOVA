@@ -1132,7 +1132,7 @@ async function tcLoadPageComments(id){
 const tcHome=document.querySelector('.center').innerHTML;
 function tcShowSection(name){const isOwnProfile=name==='My Profile';document.querySelector('.layout')?.classList.toggle('tc-profile-open',isOwnProfile);document.body.classList.toggle('tc-profile-open',isOwnProfile);const profileButton=document.getElementById('headerProfileButton');if(profileButton)profileButton.style.display=isOwnProfile?'none':(tcUser?'flex':'none');const miniProfile=document.querySelector('.side .profile-mini');if(miniProfile)miniProfile.style.display=isOwnProfile?'none':'';
  const routeHash='#view='+encodeURIComponent(name);if(window.location.hash!==routeHash)history.replaceState({tcView:name},'',routeHash);
- document.querySelectorAll('.fb-top-nav button[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===name));
+ document.querySelectorAll('.fb-top-nav button[data-view],.mobile-main-nav button[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===name));
  if(!tcUser&&name!=='Home Feed'){openAuth();notify('Please log in to open '+name);return}
  const center=document.querySelector('.center');
  if(name==='Home Feed'){center.innerHTML=tcHome;}
