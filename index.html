@@ -261,7 +261,7 @@ let tcFriendRows=[],tcFriendSearchTimer=null,tcFriendTab='requests';
 function tcFriendButton(label,cls,fn){const b=document.createElement('button');b.className='btn '+(cls||'secondary');b.textContent=label;b.onclick=fn;return b}
 function tcFriendCard(profile,sub,buttons=[]){const card=document.createElement('div');card.className='friend-card';const av=document.createElement('div');av.className='avatar';av.textContent=(profile.display_name||'M').trim()[0]?.toUpperCase()||'M';const info=document.createElement('div');info.className='friend-card-info';const name=document.createElement('b');name.textContent=profile.display_name||'';const detail=document.createElement('small');detail.textContent=profile.username?'@'+profile.username:sub||'';info.append(name,detail);if(profile.id){info.style.cursor='pointer';info.title='View profile';info.onclick=()=>tcOpenMemberProfile(profile.id)}const actions=document.createElement('div');actions.className='friend-card-actions';buttons.forEach(x=>actions.append(tcFriendButton(x.label,x.kind,x.action)));card.append(av,info,actions);return card}
 async function tcOpenMemberProfile(memberId){
- if(!memberId||memberId===tcUser?.id){tcShowSection('Home Feed');return}
+ if(!memberId){tcShowSection('Friends');return}if(memberId===tcUser?.id){tcShowSection('My Profile');return}
  if(!tcUser){openAuth();notify('Sign in to view member profiles');return}
  const center=document.querySelector('.center');if(!center)return;
  center.innerHTML='<section class="panel profile-view"><button class="btn secondary" onclick="tcShowSection(\'Friends\')">← Back to Friends</button><div class="friends-empty">Loading member profile…</div></section>';
@@ -1158,11 +1158,11 @@ const tcViewStorageKey='tcNovaLastView';
 function tcGetSavedView(){
  let view='';
  try{const params=new URLSearchParams(window.location.hash.slice(1));view=params.get('view')||''}catch{}
- if(view&&view!=='My Profile')return view;
- try{const saved=localStorage.getItem(tcViewStorageKey)||'Home Feed';return saved==='My Profile'?'Home Feed':saved}catch{return 'Home Feed'}
+ if(view)return view;
+ try{return localStorage.getItem(tcViewStorageKey)||'Home Feed'}catch{return 'Home Feed'}
 }
 function tcSaveView(view){try{localStorage.setItem(tcViewStorageKey,view)}catch{}}
-function tcShowSection(name){const isOwnProfile=false;document.querySelector('.layout')?.classList.toggle('tc-profile-open',isOwnProfile);document.body.classList.toggle('tc-profile-open',isOwnProfile);const profileButton=document.getElementById('headerProfileButton');if(profileButton)profileButton.style.display=isOwnProfile?'none':(tcUser?'flex':'none');const miniProfile=document.querySelector('.side .profile-mini');if(miniProfile)miniProfile.style.display=isOwnProfile?'none':'';
+function tcShowSection(name){const isOwnProfile=name==='My Profile';document.querySelector('.layout')?.classList.toggle('tc-profile-open',isOwnProfile);document.body.classList.toggle('tc-profile-open',isOwnProfile);const profileButton=document.getElementById('headerProfileButton');if(profileButton)profileButton.style.display=isOwnProfile?'none':(tcUser?'flex':'none');const miniProfile=document.querySelector('.side .profile-mini');if(miniProfile)miniProfile.style.display=isOwnProfile?'none':'';
  tcSaveView(name);const routeHash='#view='+encodeURIComponent(name);if(window.location.hash!==routeHash)history.replaceState({tcView:name},'',routeHash);
  document.querySelectorAll('.fb-top-nav button[data-view],.mobile-main-nav button[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===name));
  if(!tcUser&&name!=='Home Feed'){openAuth();notify('Please log in to open '+name);return}
